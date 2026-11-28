@@ -72,7 +72,7 @@ export const TIMELINE = {
   end: 12800,
 }
 
-const STAGE_WINDOW = 2900
+const STAGE_WINDOW = 1650
 
 function buildDabs(
   rng: Rng,
@@ -133,7 +133,7 @@ export function buildClouds(model: SkyModel, rng: Rng): { clouds: Cloud[]; wisps
     w *= model.stretch * rng.range(0.9, 1.1)
     h *= 1 + (rng.range(-0.08, 0.12))
 
-    const stagger = i * 240
+    const stagger = i * 160
     const shadowBirth = TIMELINE.shadowStart + stagger + rng.range(0, 150)
     const whiteBirth = TIMELINE.whiteStart + stagger + rng.range(0, 120)
     const blendBirth = TIMELINE.blendStart + stagger + rng.range(0, 160)
