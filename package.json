@@ -1,0 +1,22 @@
+{
+  "name": "happy-little-cloud",
+  "version": "1.0.0",
+  "description": "A website for painting artistic and meteorologically-accurate happy little clouds",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/akmiller01/happy-little-cloud.git"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && rm -rf docs/assets docs/index.html && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vite": "^8.4.0"
+  }
+}

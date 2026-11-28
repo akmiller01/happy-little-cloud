@@ -1,0 +1,109 @@
+export interface PlaceResult {
+  zip: string
+  city: string
+  state: string
+  lat: number
+  lon: number
+  timezone: string
+  elevation: number | null
+}
+
+export interface CurrentWeather {
+  time: Date
+  temperatureF: number
+  humidity: number
+  dewF: number
+  cloudCover: number
+  cloudLow: number | null
+  cloudMid: number | null
+  cloudHigh: number | null
+  windMph: number
+  windDeg: number
+  visibilityM: number
+  isDay: boolean
+  precipitation: number
+  weatherCode: number
+  sunrise: Date
+  sunset: Date
+}
+
+export class ZipNotFoundError extends Error {}
+
+const GEOCODING = 'https://geocoding-api.open-meteo.com/v1/search'
+const FORECAST = 'https://api.open-meteo.com/v1/forecast'
+
+async function fetchJson(url: string): Promise<any> {
+  const res = await fetch(url, { headers: { Accept: 'application/json' } })
+  if (!res.ok) throw new Error(`Request failed (${res.status})`)
+  const body = await res.json()
+  if (body && body.error) throw new Error(body.reason ?? 'Request rejected')
+  return body
+}
+
+export async function geocodeZip(zip: string): Promise<PlaceResult> {
+  const url = `${GEOCODING}?name=${encodeURIComponent(zip)}&count=1&countryCode=US&language=en`
+  let body: any
+  try {
+    body = await fetchJson(url)
+  } catch (err) {
+    throw new ZipNotFoundError('The zip code could not be resolved.')
+  }
+  const result = Array.isArray(body?.results) ? body.results[0] : null
+  if (!result) throw new ZipNotFoundError('The zip code could not be resolved.')
+  return {
+    zip,
+    city: result.name ?? zip,
+    state: result.admin1 ?? '',
+    lat: result.latitude,
+    lon: result.longitude,
+    timezone: result.timezone ?? 'UTC',
+    elevation: typeof result.elevation === 'number' ? result.elevation : null,
+  }
+}
+
+function toLocalDate(iso: string): Date {
+  return new Date(iso)
+}
+
+export async function fetchWeather(place: PlaceResult): Promise<CurrentWeather> {
+  const params = new URLSearchParams({
+    latitude: String(place.lat),
+    longitude: String(place.lon),
+    current:
+      'temperature_2m,relative_humidity_2m,dew_point_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m,weather_code,is_day,precipitation,visibility',
+    daily: 'sunrise,sunset',
+    timezone: 'auto',
+    temperature_unit: 'fahrenheit',
+    wind_speed_unit: 'mph',
+    precipitation_unit: 'inch',
+    forecast_days: '1',
+  })
+  const url = `${FORECAST}?${params.toString()}`
+  const body = await fetchJson(url)
+  const cur = body?.current
+  const daily = body?.daily
+  if (!cur || !daily?.time?.length) throw new Error('Weather data unavailable')
+  const sunrise = toLocalDate(daily.sunrise[0])
+  const sunset = toLocalDate(daily.sunset[0])
+  if (Number.isNaN(sunrise.getTime()) || Number.isNaN(sunset.getTime())) {
+    throw new Error('Sun times unavailable')
+  }
+  return {
+    time: toLocalDate(cur.time),
+    temperatureF: cur.temperature_2m,
+    humidity: cur.relative_humidity_2m,
+    dewF: cur.dew_point_2m,
+    cloudCover: cur.cloud_cover,
+    cloudLow: typeof cur.cloud_cover_low === 'number' ? cur.cloud_cover_low : null,
+    cloudMid: typeof cur.cloud_cover_mid === 'number' ? cur.cloud_cover_mid : null,
+    cloudHigh: typeof cur.cloud_cover_high === 'number' ? cur.cloud_cover_high : null,
+    windMph: cur.wind_speed_10m,
+    windDeg: cur.wind_direction_10m,
+    visibilityM: cur.visibility,
+    isDay: !!(cur.is_day === 1 || cur.is_day === true),
+    precipitation: cur.precipitation ?? 0,
+    weatherCode: cur.weather_code ?? 0,
+    sunrise,
+    sunset,
+  }
+}

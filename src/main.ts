@@ -1,0 +1,167 @@
+import './style.css'
+import { geocodeZip, fetchWeather, ZipNotFoundError, type PlaceResult, type CurrentWeather } from './weather'
+import { buildSkyModel } from './sky'
+import { Painter, PAINTING_TIME } from './painting/painter'
+import { LOGICAL_W, LOGICAL_H } from './painting/clouds'
+import { downloadPainting } from './painting/signature'
+import { RAND_ZIPS } from './zipcodes'
+
+const SIGNATURE_TEXT = 'happy-little.cloud'
+
+const canvas = document.getElementById('painting') as HTMLCanvasElement
+const statusEl = document.getElementById('stage') as HTMLElement
+const errorEl = document.getElementById('zip-error') as HTMLElement
+const locationEl = document.getElementById('r-location') as HTMLElement
+const timeEl = document.getElementById('r-time') as HTMLElement
+const tempEl = document.getElementById('r-temp') as HTMLElement
+const dewEl = document.getElementById('r-dew') as HTMLElement
+const windEl = document.getElementById('r-wind') as HTMLElement
+const coverEl = document.getElementById('r-cover') as HTMLElement
+const phaseEl = document.getElementById('r-phase') as HTMLElement
+const redrawBtn = document.getElementById('btn-redraw') as HTMLButtonElement
+const downloadBtn = document.getElementById('btn-download') as HTMLButtonElement
+const form = document.getElementById('zip-form') as HTMLFormElement
+const zipInput = document.getElementById('zip-input') as HTMLInputElement
+
+const painter = new Painter(canvas)
+
+interface RunState {
+  place: PlaceResult
+  weather: CurrentWeather
+}
+
+let currentRun: RunState | null = null
+let runToken = 0
+let readyTimers: ReturnType<typeof setTimeout>[] = []
+
+function setStatus(text: string): void {
+  statusEl.textContent = text
+}
+
+function setButtons(enabled: { redraw?: boolean; download?: boolean }): void {
+  if (enabled.redraw !== undefined) redrawBtn.disabled = !enabled.redraw
+  if (enabled.download !== undefined) downloadBtn.disabled = !enabled.download
+}
+
+function clearTimers(): void {
+  for (const t of readyTimers) clearTimeout(t)
+  readyTimers = []
+}
+
+function errorNote(text: string): void {
+  errorEl.textContent = text
+}
+
+function formatClock(d: Date): string {
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+function formatStamp(d: Date): string {
+  const date = d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return `${date} · ${time}`
+}
+
+function formatDeg(f: number): string {
+  return `${Math.round(f)}°F`
+}
+
+function locationLabel(place: PlaceResult): string {
+  if (!place.state || place.state === place.city) return place.city
+  return `${place.city}, ${place.state}`
+}
+
+function updateReadouts(place: PlaceResult, weather: CurrentWeather, phaseLabel: string): void {
+  locationEl.textContent = `${locationLabel(place)} · ${place.zip}`
+  timeEl.textContent = formatClock(weather.time)
+  tempEl.textContent = formatDeg(weather.temperatureF)
+  dewEl.textContent = formatDeg(weather.dewF)
+  windEl.textContent = `${Math.round(weather.windMph)} mph`
+  coverEl.textContent = `${Math.round(weather.cloudCover)}%`
+  phaseEl.textContent = phaseLabel
+}
+
+async function run(zip: string, manual: boolean): Promise<void> {
+  const token = ++runToken
+  clearTimers()
+  setButtons({ redraw: false, download: false })
+  errorNote('')
+  if (manual) zipInput.disabled = true
+  setStatus('Warming up the palette…')
+
+  try {
+    const place = await geocodeZip(zip)
+    const weather = await fetchWeather(place)
+    const model = buildSkyModel(weather, LOGICAL_W, LOGICAL_H)
+    if (token !== runToken) return
+
+    const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0
+    painter.start(model, seed)
+    currentRun = { place, weather }
+    updateReadouts(place, weather, model.label)
+
+    setStatus(`Brushing strokes over ${locationLabel(place)}…`)
+    readyTimers.push(
+      setTimeout(() => {
+        if (token !== runToken) return
+        setStatus(`Your sky is ready — over ${locationLabel(place)}.`)
+        setButtons({ redraw: true, download: true })
+      }, PAINTING_TIME + 800),
+    )
+  } catch (err) {
+    if (token !== runToken) return
+    if (err instanceof ZipNotFoundError) {
+      errorNote('We could not find that ZIP code.')
+      setStatus('Try another ZIP — the sky is patient.')
+    } else {
+      errorNote('Weather is unavailable right now.')
+      setStatus('The palette is cold for a moment — please try again.')
+    }
+    setButtons({ redraw: !!currentRun, download: !!currentRun })
+  } finally {
+    if (manual) zipInput.disabled = false
+  }
+}
+
+function pickRandomZip(): string {
+  return RAND_ZIPS[Math.floor(Math.random() * RAND_ZIPS.length)]
+}
+
+function filenameStamp(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
+
+// --- wiring ---
+redrawBtn.addEventListener('click', () => {
+  const zip = currentRun?.place.zip
+  if (zip) run(zip, false)
+})
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault()
+  const zip = zipInput.value.trim()
+  if (!/^[0-9]{5}$/.test(zip)) {
+    errorNote('Enter a 5-digit ZIP code.')
+    zipInput.focus()
+    return
+  }
+  run(zip, true)
+})
+
+downloadBtn.addEventListener('click', async () => {
+  const job = painter.job
+  if (!currentRun || !job) return
+  const timeLabel = formatStamp(currentRun.weather.time)
+  const filename = `happy-little-cloud-${currentRun.place.zip}-${filenameStamp(currentRun.weather.time)}.png`
+  try {
+    await document.fonts.ready
+    await downloadPainting(job, { signature: SIGNATURE_TEXT, zip: currentRun.place.zip, timeLabel }, filename)
+  } catch {
+    setStatus('Could not save this painting — please try again.')
+  }
+})
+
+// boot
+errorEl.textContent = ''
+run(pickRandomZip(), false)

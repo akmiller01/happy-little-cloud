@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Happy Little Cloud — a unique sky painted each day from real weather data at your zip code." />
+  <meta property="og:title" content="Happy Little Cloud" />
+  <meta property="og:description" content="A unique sky painted each day, in your browser, from real weather data." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#0d0f16" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M20 42a10 10 0 0 1-1.5-19.93A14 14 0 0 1 46 26a6 6 0 0 1-1 11.97H20z' fill='%23f5efe4'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <title>Happy Little Cloud — a sky, painted from the real weather</title>
+  <script type="module" crossorigin src="/assets/index-B1lA2u1p.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-6VIq-iYh.css">
+</head>
+<body>
+  <main class="site">
+    <header class="masthead">
+      <p class="kicker">a painted sky, from today's weather</p>
+      <h1 class="wordmark">Happy Little Cloud</h1>
+      <p class="tagline">An original skyscape, brushed stroke by stroke from real conditions over a small US zip code.</p>
+    </header>
+
+    <figure class="frame">
+      <canvas id="painting" width="1280" height="800" role="img" aria-label="A painted skyscape generated from live weather data"></canvas>
+      <figcaption class="stage-caption"><span id="stage" aria-live="polite">warming up the palette…</span></figcaption>
+    </figure>
+
+    <section class="readout" aria-label="Weather in the painting">
+      <div class="cell"><span class="label">location</span><span class="value" id="r-location">—</span></div>
+      <div class="cell"><span class="label">time</span><span class="value" id="r-time">—</span></div>
+      <div class="cell"><span class="label">temperature</span><span class="value" id="r-temp">—</span></div>
+      <div class="cell"><span class="label">dew point</span><span class="value" id="r-dew">—</span></div>
+      <div class="cell"><span class="label">wind</span><span class="value" id="r-wind">—</span></div>
+      <div class="cell"><span class="label">cloud cover</span><span class="value" id="r-cover">—</span></div>
+      <div class="cell"><span class="label">sky</span><span class="value" id="r-phase">—</span></div>
+    </section>
+
+    <section class="controls" aria-label="Painting controls">
+      <button id="btn-redraw" class="btn btn-primary" type="button" disabled>Redraw the sky</button>
+      <button id="btn-download" class="btn btn-ghost" type="button" disabled>Save as PNG</button>
+      <form id="zip-form" class="zip-form" autocomplete="off">
+        <input id="zip-input" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="ZIP code" aria-label="ZIP code" required />
+        <button id="btn-paint" class="btn btn-ink" type="submit">Paint that sky</button>
+      </form>
+    </section>
+
+    <p id="zip-error" class="error-note" role="alert"></p>
+
+    <footer class="fine-print">
+      <p>Paint your own sky: pick any US ZIP code. Weather from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>, location from <a href="https://geocoding-api.open-meteo.com/v1/search" rel="noopener">Open-Meteo geocoding</a>. A private, artistic homage — nothing is stored.</p>
+    </footer>
+  </main>
+</body>
+</html>
