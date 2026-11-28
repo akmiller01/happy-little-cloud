@@ -71,6 +71,16 @@ export const PHASE_PALETTES: Record<Phase, SkyPalette> = {
   },
 }
 
+export const PHASE_CLOUD_TINT: Record<Phase, string> = {
+  night: '#c2cee0',
+  dawn: '#f0d6c4',
+  sunrise: '#ffd9ad',
+  morning: '#fff4e0',
+  midday: '#fafdff',
+  dusk: '#f0cdae',
+  sunset: '#ecc19c',
+}
+
 export interface SkyModel {
   phase: Phase
   label: string
@@ -195,7 +205,8 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
   const stretch = 1 + Math.min(1, weather.windMph / 62) * 0.6
   const tempF = weather.temperatureF
   const warmCloud = tempF >= 78 ? '#fff4df' : tempF <= 34 ? '#e9eefb' : '#ffffff'
-  const cloudTint = lerpHex(palette.cloud, warmCloud, 0.45)
+  const phaseTint = PHASE_CLOUD_TINT[phase]
+  const cloudTint = lerpHex(lerpHex(phaseTint, warmCloud, 0.35), palette.cloud, 0.2)
   const stormy = cloudCover >= 72
   const shadowTint = mixGray(palette.shadow, stormy ? '#241f2e' : palette.hillNear, 0.22)
 
