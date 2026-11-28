@@ -198,7 +198,15 @@ export function renderJob(
   ctx.fillStyle = g
   ctx.fillRect(0, 0, width, horizonY + 1)
 
-  // Criss-cross brush streaks sweeping across the wet sky
+  // Extend the base sky below the horizon so the canvas can never go transparent.
+  const skyDown = ctx.createLinearGradient(0, horizonY, 0, height)
+  skyDown.addColorStop(0, model.palette.horizon)
+  skyDown.addColorStop(0.38, model.palette.hillFar)
+  skyDown.addColorStop(1, model.palette.hillNear)
+  ctx.fillStyle = skyDown
+  ctx.fillRect(0, horizonY, width, height - horizonY)
+
+  // Criss-cross brush streaks — painted in place, fading in as the sky wets.
   const streakWin = windowProgress(elapsed, TIMELINE.streakStart, TIMELINE.streakEnd)
   if (streakWin > 0) {
     const alpha = 0.13 * easeOutCubic(streakWin)
@@ -207,12 +215,10 @@ export function renderJob(
     for (let i = 0; i < streakCount; i++) {
       const yFrac = [0.1, 0.2, 0.31, 0.45, 0.56, 0.66][i]
       const y = height * yFrac
-      const sweep = easeOutCubic(streakWin) * (width * 1.18) - width * 0.16
-      const x1 = Math.min(sweep + width * (0.52 + i * 0.045), width + 60)
       const pts = strokePoints(
-        sweep,
+        -width * 0.05,
         y,
-        x1,
+        width * 1.05,
         y + Math.sin(i * 2.1) * 26,
         24 + i * 13,
         alpha,
@@ -347,14 +353,15 @@ export function renderJob(
     }
   }
 
-  // Paper grain + vignette
+  // Soft paper grain + vignette
   const grainWin = windowProgress(elapsed, TIMELINE.grainStart, TIMELINE.grainEnd)
   if (grainWin > 0) {
     ctx.save()
-    ctx.globalAlpha = 0.42 * grainWin
+    ctx.globalAlpha = 0.3 * grainWin
     ctx.globalCompositeOperation = 'overlay'
-    ctx.fillStyle = noisePattern(ctx)
-    ctx.fillRect(0, 0, width, height)
+    ctx.imageSmoothingEnabled = true
+    // soft blotchy grain — upscale a low-res tile so there is no checkerboard
+    ctx.drawImage(grainSource(), 0, 0, width, height)
     ctx.restore()
     const vignette = ctx.createRadialGradient(
       width / 2,
@@ -374,27 +381,48 @@ export function renderJob(
   }
 }
 
-let noiseCanvas: HTMLCanvasElement | null = null
-function noiseSource(): HTMLCanvasElement {
-  if (noiseCanvas) return noiseCanvas
-  const c = document.createElement('canvas')
-  c.width = 256
-  c.height = 256
-  const nctx = c.getContext('2d')!
-  const img = nctx.createImageData(256, 256)
-  for (let i = 0; i < img.data.length; i += 4) {
-    const v = Math.random() * 255
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = v
-    img.data[i + 3] = 255
+let grainTile: HTMLCanvasElement | null = null
+function grainSource(): HTMLCanvasElement {
+  if (grainTile) return grainTile
+  // Value-noise tile: soft blotches, drawn upscaled (smoothing on) so the
+  // paper stays soft — never a checkerboard or TV-static.
+  const size = 96
+  const tile = document.createElement('canvas')
+  tile.width = size
+  tile.height = size
+  const ctx = tile.getContext('2d')!
+  const img = ctx.createImageData(size, size)
+  const n = 9
+  const grid: number[] = []
+  for (let i = 0; i < (n + 1) * (n + 1); i++) grid.push(0.32 + Math.random() * 0.5)
+  const sample = (x: number, y: number): number => {
+    const gx = (x / size) * n
+    const gy = (y / size) * n
+    const x0 = Math.floor(gx)
+    const y0 = Math.floor(gy)
+    const x1 = Math.min(x0 + 1, n)
+    const y1 = Math.min(y0 + 1, n)
+    const tx = gx - x0
+    const ty = gy - y0
+    const sm = (t: number) => t * t * (3 - 2 * t)
+    const ex = sm(tx)
+    const ey = sm(ty)
+    const a = grid[y0 * (n + 1) + x0]
+    const b = grid[y0 * (n + 1) + x1]
+    const c = grid[y1 * (n + 1) + x0]
+    const d = grid[y1 * (n + 1) + x1]
+    const lerp = (p: number, q: number, t: number) => p + (q - p) * t
+    return lerp(lerp(a, b, ex), lerp(c, d, ex), ey)
   }
-  nctx.putImageData(img, 0, 0)
-  noiseCanvas = c
-  return c
-}
-
-function noisePattern(ctx: CanvasRenderingContext2D): CanvasPattern | string {
-  const src = noiseSource()
-  const pattern = ctx.createPattern(src, 'repeat')
-  if (!pattern) return 'transparent'
-  return pattern
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const v = sample(x, y)
+      const i = (y * size + x) * 4
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(v * 255)
+      img.data[i + 3] = 255
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  grainTile = tile
+  return tile
 }

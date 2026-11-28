@@ -97,7 +97,7 @@ function drawBrushText(
       0.7,
       (p.px * 0.37 + p.py * 0.11) & 0xfff,
     )
-    drawStroke(ctx, pts, opts.color, { passes: 2, fade: 1, seed: (p.px * 0.37 + p.py * 0.11) & 0xfff, bristle: true })
+    drawStroke(ctx, pts, opts.color, { passes: 3, fade: 1, seed: (p.px * 0.37 + p.py * 0.11) & 0xfff, bristle: false })
   }
   ctx.restore()
 }
@@ -128,7 +128,7 @@ export function drawSignature(ctx: CanvasRenderingContext2D, width: number, heig
 
   // Flourish underline drawn as one long feathered stroke.
   const flourish = strokePoints(anchorRight - 288, height - 78, anchorRight + 5, height - 74, 3.6, 1, 12, 8, 91)
-  drawStroke(ctx, flourish, RED, { passes: 3, fade: 1, seed: 91, bristle: true })
+  drawStroke(ctx, flourish, RED, { passes: 3, fade: 1, seed: 91, bristle: false })
 
   drawBrushText(ctx, spec.zip, anchorRight, height - 52, rotate, {
     font: 'italic 400 19px Fraunces, Georgia, serif',

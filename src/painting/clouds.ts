@@ -82,50 +82,6 @@ function cloudStroke(
   )
 }
 
-// A tiny swirl dab — short, tight stroke-arc used for the bright highlights.
-// Alternate the curve direction so the ridge reads as a scattered chain of
-// overlapping bumps instead of one long streak.
-function swirlDabs(
-  rng: Rng,
-  count: number,
-  cx: number,
-  cy: number,
-  spreadX: number,
-  minLen: number,
-  maxLen: number,
-  minW: number,
-  maxW: number,
-  alpha: number,
-  bornStart: number,
-  bornStep: number,
-  curveAlt: boolean,
-): StrokePath[] {
-  const strokes: StrokePath[] = []
-  for (let i = 0; i < count; i++) {
-    const x = cx + rng.gaussian(1) * spreadX
-    const len = rng.range(minLen, maxLen)
-    const width = rng.range(minW, maxW)
-    const y = cy + rng.gaussian(1) * 9
-    const curve = (i % 2 === 0 ? -1 : 1) * (curveAlt ? rng.range(6, 14) : rng.range(-3, 3)) * 0.6
-    strokes.push({
-      points: strokePoints(
-        x,
-        y,
-        x + len,
-        y + curve,
-        width,
-        alpha * rng.range(0.82, 1.1),
-        5,
-        rng.range(2.4, 7),
-        rng.range(0, 100),
-      ),
-      born: bornStart + i * bornStep + rng.range(0, 30),
-      seed: rng.range(0, 9999),
-    })
-  }
-  return strokes
-}
-
 export function buildClouds(model: SkyModel, rng: Rng): { clouds: Cloud[]; wisps: Wisp[] } {
   const W = LOGICAL_W
   const H = LOGICAL_H
@@ -167,51 +123,33 @@ export function buildClouds(model: SkyModel, rng: Rng): { clouds: Cloud[]; wisps
     const blendBorn = TIMELINE.blendStart + stagger + rng.range(0, 150)
     const fluffBorn = TIMELINE.fluffStart + stagger + rng.range(0, 120)
 
-    // Shadow silhouette — broad dabs tucked under the base.
+    // Shadow silhouette — broad horizontal brush strokes at the cloud base.
     const shadowStrokes: StrokePath[] = []
-    const shadowCount = kind === 'stratus' ? rng.int(9, 12) : kind === 'wispy' ? rng.int(5, 7) : rng.int(8, 12)
+    const shadowCount = kind === 'stratus' ? rng.int(7, 10) : kind === 'wispy' ? rng.int(4, 6) : rng.int(6, 9)
     for (let s = 0; s < shadowCount; s++) {
-      const x = cx + rng.range(-0.44, 0.3) * w
-      const y = cy + h * rng.range(0.1, 0.48)
-      const len = rng.range(18, 42)
+      const x = cx + rng.range(-0.42, 0.30) * w
+      const y = cy + h * rng.range(0.12, 0.5)
+      const len = w * rng.range(0.4, 0.68)
       shadowStrokes.push({
-        points: strokePoints(
-          x,
-          y,
-          x + len,
-          y + rng.range(-6, 10),
-          rng.range(h * 0.34, h * 0.58),
-          rng.range(0.15, 0.24),
-          5,
-          rng.range(3, 9),
-          rng.range(0, 100),
-        ),
-        born: shadowBorn + s * 70 + rng.range(0, 28),
+        points: cloudStroke(rng, x, y, len, h * rng.range(0.42, 0.75), rng.range(0.13, 0.2), rng.range(6, 16), rng.range(-8, 8)),
+        born: shadowBorn + s * 85 + rng.range(0, 30),
         seed: rng.range(0, 9999),
       })
     }
 
-    // Thick white highlight ridge — many small swirly dabs.
+    // Thick white highlight ridge — tight strokes along the top.
     const whiteStrokes: StrokePath[] = []
-    const whiteCount = kind === 'stratus' ? rng.int(16, 22) : kind === 'wispy' ? rng.int(10, 14) : rng.int(14, 20)
-    const sweep = cx + rng.range(-0.22, 0.22) * w
-    whiteStrokes.push(
-      ...swirlDabs(
-        rng,
-        whiteCount,
-        sweep,
-        cy - h * 0.28,
-        w * 0.46,
-        9,
-        kind === 'wispy' ? 22 : 34,
-        kind === 'wispy' ? h * 0.24 : h * 0.32,
-        kind === 'wispy' ? h * 0.36 : h * 0.5,
-        rng.range(0.38, 0.52),
-        whiteBorn,
-        105,
-        true,
-      ),
-    )
+    const whiteCount = kind === 'stratus' ? rng.int(9, 13) : kind === 'wispy' ? rng.int(7, 10) : rng.int(9, 14)
+    for (let s = 0; s < whiteCount; s++) {
+      const x = cx + rng.range(-0.46, 0.16) * w
+      const y = cy - h * rng.range(0.05, 0.42)
+      const len = w * rng.range(0.32, 0.58)
+      whiteStrokes.push({
+        points: cloudStroke(rng, x, y, len, h * rng.range(0.34, 0.52), rng.range(0.3, 0.46), rng.range(4, 10), rng.range(-10, 10)),
+        born: whiteBorn + s * 110 + rng.range(0, 40),
+        seed: rng.range(0, 9999),
+      })
+    }
 
     // Bottom-edge blend — wide flat strokes that bleed the base into the sky.
     const blendStrokes: StrokePath[] = []
