@@ -10,6 +10,7 @@ export type CloudKind = 'puffy' | 'stratus' | 'wispy'
 export interface StrokePath {
   points: BrushPoint[]
   born: number
+  seed: number
 }
 
 export interface Cloud {
@@ -28,6 +29,7 @@ export interface Cloud {
 export interface Wisp {
   points: BrushPoint[]
   born: number
+  seed: number
 }
 
 export const TIMELINE = {
@@ -131,6 +133,7 @@ export function buildClouds(model: SkyModel, rng: Rng): { clouds: Cloud[]; wisps
       shadowStrokes.push({
         points: cloudStroke(rng, x, y, len, h * rng.range(0.42, 0.75), rng.range(0.13, 0.2), rng.range(6, 16), rng.range(-8, 8)),
         born: shadowBorn + s * 85 + rng.range(0, 30),
+        seed: rng.range(0, 9999),
       })
     }
 
@@ -144,6 +147,7 @@ export function buildClouds(model: SkyModel, rng: Rng): { clouds: Cloud[]; wisps
       whiteStrokes.push({
         points: cloudStroke(rng, x, y, len, h * rng.range(0.34, 0.52), rng.range(0.3, 0.46), rng.range(4, 10), rng.range(-10, 10)),
         born: whiteBorn + s * 110 + rng.range(0, 40),
+        seed: rng.range(0, 9999),
       })
     }
 
@@ -157,6 +161,7 @@ export function buildClouds(model: SkyModel, rng: Rng): { clouds: Cloud[]; wisps
       blendStrokes.push({
         points: cloudStroke(rng, x, y, len, h * rng.range(0.28, 0.45), rng.range(0.1, 0.16), rng.range(8, 14), rng.range(-4, 4)),
         born: blendBorn + b * 150 + rng.range(0, 30),
+        seed: rng.range(0, 9999),
       })
     }
 
@@ -181,6 +186,7 @@ export function buildClouds(model: SkyModel, rng: Rng): { clouds: Cloud[]; wisps
           rng.range(0, 100),
         ),
         born: fluffBorn + f * 60 + rng.range(0, 24),
+        seed: rng.range(0, 9999),
       })
     }
     fluffStrokes.push({
@@ -195,6 +201,7 @@ export function buildClouds(model: SkyModel, rng: Rng): { clouds: Cloud[]; wisps
         rng.range(-3, 3),
       ),
       born: fluffBorn + fluffCount * 60,
+      seed: rng.range(0, 9999),
     })
 
     clouds.push({ kind, cx, cy, w, h, tint, shadowStrokes, whiteStrokes, blendStrokes, fluffStrokes })
@@ -218,6 +225,7 @@ export function buildClouds(model: SkyModel, rng: Rng): { clouds: Cloud[]; wisps
         rng.range(0, 100),
       ),
       born: TIMELINE.whiteStart + i * 220 + rng.range(0, 120),
+      seed: rng.range(0, 9999),
     })
   }
 

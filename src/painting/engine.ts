@@ -123,33 +123,32 @@ function fillHills(
 
   // Feathered ridge strokes along the silhouette — one far, one near.
   ctx.save()
-  ctx.globalAlpha = 0.4 * hillWin
-  ctx.strokeStyle = job.model.palette.mist
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = 2.4
-  ctx.shadowColor = 'rgba(0,0,0,0.4)'
-  ctx.shadowBlur = 6
-  for (let x = 0; x < width; x += 10) {
-    const y = hillY(job.farHil, x)
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(x + 10, hillY(job.farHil, x + 10))
-    ctx.stroke()
+  const ridgePts: { x: number; y: number; width: number; alpha: number }[] = []
+  for (let x = 0; x <= width; x += 6) {
+    ridgePts.push({ x, y: hillY(job.farHil, x), width: 2.6, alpha: 0.5 * hillWin })
   }
+  drawStroke(ctx, ridgePts, job.model.palette.mist, { passes: 2, fade: 1, seed: 17, bristle: true })
   ctx.restore()
 
+  // Horizontal feathered strokes across the ridge — loose brushwork.
+  for (let s = 0; s < 3; s++) {
+    const y0 = hillY(job.nearHil, 0) - 8 + s * 14
+    const sweep: { x: number; y: number; width: number; alpha: number }[] = []
+    for (let x = -10; x <= width + 10; x += 24) {
+      sweep.push({ x, y: y0 + Math.sin(x * 0.006 + s * 2.2) * 9 + Math.sin(x * 0.017 + s) * 5, width: 26 - s * 6, alpha: 0.24 * hillWin })
+    }
+    drawStroke(ctx, sweep, job.model.palette.hillNear, { passes: 3, fade: 1, seed: 33 + s, bristle: true })
+  }
+
+  // Near ridge — a solid wet pass.
   ctx.save()
-  ctx.globalAlpha = 0.72 * hillWin
-  ctx.strokeStyle = job.model.palette.hillNear
+  ctx.globalAlpha = 0.8 * hillWin
+  ctx.strokeStyle = job.model.palette.tree
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.lineWidth = 5
-  ctx.shadowColor = 'rgba(0,0,0,0.5)'
-  ctx.shadowBlur = 4
   ctx.beginPath()
-  const stride = 8
-  for (let x = -10; x <= width + 10; x += stride) {
+  for (let x = -10; x <= width + 10; x += 8) {
     const y = hillY(job.nearHil, x)
     if (x === -10) ctx.moveTo(x, y)
     else ctx.lineTo(x, y)
@@ -221,7 +220,7 @@ export function renderJob(
         9,
         i * 7.3,
       )
-      drawStroke(ctx, pts, model.palette.streak)
+      drawStroke(ctx, pts, model.palette.streak, { seed: i * 7.3, passes: 3, bristle: true })
     }
   }
 
@@ -291,7 +290,7 @@ export function renderJob(
     for (const stroke of cloud.shadowStrokes) {
       if (elapsed < stroke.born) continue
       const fade = windowProgress(elapsed, stroke.born, stroke.born + 420)
-      drawStroke(ctx, stroke.points, model.shadowTint, 1, fade)
+      drawStroke(ctx, stroke.points, model.shadowTint, { passes: 1, fade, seed: stroke.seed, bristle: true })
     }
   }
 
@@ -299,21 +298,21 @@ export function renderJob(
     for (const stroke of cloud.whiteStrokes) {
       if (elapsed < stroke.born) continue
       const fade = windowProgress(elapsed, stroke.born, stroke.born + 380)
-      drawStroke(ctx, stroke.points, cloud.tint, 3, fade)
+      drawStroke(ctx, stroke.points, cloud.tint, { passes: 3, fade, seed: stroke.seed, bristle: true })
     }
   }
 
   for (const wisp of job.wisps) {
     if (elapsed < wisp.born) continue
     const fade = windowProgress(elapsed, wisp.born, wisp.born + 460)
-    drawStroke(ctx, wisp.points, model.palette.cloud, 1, fade)
+    drawStroke(ctx, wisp.points, model.palette.cloud, { passes: 2, fade, seed: wisp.seed, bristle: true })
   }
 
   for (const cloud of job.clouds) {
     for (const stroke of cloud.blendStrokes) {
       if (elapsed < stroke.born) continue
       const p = windowProgress(elapsed, stroke.born, stroke.born + 700)
-      drawStroke(ctx, stroke.points, model.palette.horizon, 2, p)
+      drawStroke(ctx, stroke.points, model.palette.horizon, { passes: 2, fade: p, seed: stroke.seed, bristle: true })
     }
   }
 
@@ -321,7 +320,7 @@ export function renderJob(
     for (const stroke of cloud.fluffStrokes) {
       if (elapsed < stroke.born) continue
       const fade = windowProgress(elapsed, stroke.born, stroke.born + 560)
-      drawStroke(ctx, stroke.points, cloud.tint, 2, fade)
+      drawStroke(ctx, stroke.points, cloud.tint, { passes: 2, fade, seed: stroke.seed, bristle: true })
     }
   }
 

@@ -97,7 +97,7 @@ function drawBrushText(
       0.7,
       (p.px * 0.37 + p.py * 0.11) & 0xfff,
     )
-    drawStroke(ctx, pts, opts.color, 2, 1)
+    drawStroke(ctx, pts, opts.color, { passes: 2, fade: 1, seed: (p.px * 0.37 + p.py * 0.11) & 0xfff, bristle: true })
   }
   ctx.restore()
 }
@@ -117,36 +117,36 @@ export function drawSignature(ctx: CanvasRenderingContext2D, width: number, heig
   const rotate = -0.05
 
   drawBrushText(ctx, spec.signature, anchorRight, height - 112, rotate, {
-    font: 'italic 500 40px Fraunces, Georgia, serif',
+    font: 'italic 500 46px Fraunces, Georgia, serif',
     color: RED,
     alpha: 1,
-    stride: 3,
-    width: 3.3,
-    segLength: 12,
-    cap: 1100,
+    stride: 2,
+    width: 3.8,
+    segLength: 13,
+    cap: 1500,
   })
 
   // Flourish underline drawn as one long feathered stroke.
   const flourish = strokePoints(anchorRight - 288, height - 78, anchorRight + 5, height - 74, 3.6, 1, 12, 8, 91)
-  drawStroke(ctx, flourish, RED, 3, 1)
+  drawStroke(ctx, flourish, RED, { passes: 3, fade: 1, seed: 91, bristle: true })
 
-  drawBrushText(ctx, spec.zip, anchorRight, height - 54, rotate, {
-    font: 'italic 400 16px Fraunces, Georgia, serif',
+  drawBrushText(ctx, spec.zip, anchorRight, height - 52, rotate, {
+    font: 'italic 400 19px Fraunces, Georgia, serif',
     color: RED,
     alpha: 1,
-    stride: 3,
-    width: 2.3,
-    segLength: 7,
-    cap: 260,
+    stride: 2,
+    width: 2.6,
+    segLength: 8,
+    cap: 340,
   })
-  drawBrushText(ctx, spec.timeLabel, anchorRight, height - 30, rotate, {
-    font: 'italic 400 16px Fraunces, Georgia, serif',
+  drawBrushText(ctx, spec.timeLabel, anchorRight, height - 26, rotate, {
+    font: 'italic 400 19px Fraunces, Georgia, serif',
     color: RED,
     alpha: 1,
-    stride: 3,
-    width: 2.3,
-    segLength: 7,
-    cap: 280,
+    stride: 2,
+    width: 2.6,
+    segLength: 8,
+    cap: 380,
   })
 
   ctx.restore()
