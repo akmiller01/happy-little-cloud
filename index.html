@@ -15,42 +15,39 @@
   <title>Happy Little Cloud — a sky, painted from the real weather</title>
 </head>
 <body>
+  <canvas id="painting" width="1280" height="800" role="img" aria-label="A painted skyscape generated from live weather data"></canvas>
+
   <main class="site">
     <header class="masthead">
-      <p class="kicker">a painted sky, from today's weather</p>
+      <p class="kicker">a painted sky, from today&rsquo;s weather</p>
       <h1 class="wordmark">Happy Little Cloud</h1>
       <p class="tagline">An original skyscape, brushed stroke by stroke from real conditions over a small US zip code.</p>
     </header>
 
-    <figure class="frame">
-      <canvas id="painting" width="1280" height="800" role="img" aria-label="A painted skyscape generated from live weather data"></canvas>
-      <figcaption class="stage-caption"><span id="stage" aria-live="polite">warming up the palette…</span></figcaption>
-    </figure>
+    <div class="dock">
+      <div class="readout" aria-label="Weather in the painting">
+        <div class="cell"><span class="label">location</span><span class="value" id="r-location">—</span></div>
+        <div class="cell"><span class="label">time</span><span class="value" id="r-time">—</span></div>
+        <div class="cell"><span class="label">temperature</span><span class="value" id="r-temp">—</span></div>
+        <div class="cell"><span class="label">dew point</span><span class="value" id="r-dew">—</span></div>
+        <div class="cell"><span class="label">wind</span><span class="value" id="r-wind">—</span></div>
+        <div class="cell"><span class="label">cloud cover</span><span class="value" id="r-cover">—</span></div>
+        <div class="cell"><span class="label">sky</span><span class="value" id="r-phase">—</span></div>
+      </div>
 
-    <section class="readout" aria-label="Weather in the painting">
-      <div class="cell"><span class="label">location</span><span class="value" id="r-location">—</span></div>
-      <div class="cell"><span class="label">time</span><span class="value" id="r-time">—</span></div>
-      <div class="cell"><span class="label">temperature</span><span class="value" id="r-temp">—</span></div>
-      <div class="cell"><span class="label">dew point</span><span class="value" id="r-dew">—</span></div>
-      <div class="cell"><span class="label">wind</span><span class="value" id="r-wind">—</span></div>
-      <div class="cell"><span class="label">cloud cover</span><span class="value" id="r-cover">—</span></div>
-      <div class="cell"><span class="label">sky</span><span class="value" id="r-phase">—</span></div>
-    </section>
+      <p id="stage" class="status" aria-live="polite">warming up the palette…</p>
 
-    <section class="controls" aria-label="Painting controls">
-      <button id="btn-redraw" class="btn btn-primary" type="button" disabled>Redraw the sky</button>
-      <button id="btn-download" class="btn btn-ghost" type="button" disabled>Save as PNG</button>
-      <form id="zip-form" class="zip-form" autocomplete="off">
-        <input id="zip-input" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="ZIP code" aria-label="ZIP code" required />
-        <button id="btn-paint" class="btn btn-ink" type="submit">Paint that sky</button>
-      </form>
-    </section>
+      <section class="controls" aria-label="Painting controls">
+        <button id="btn-redraw" class="btn btn-primary" type="button" disabled>Redraw the sky</button>
+        <button id="btn-download" class="btn btn-ghost" type="button" disabled>Save as PNG</button>
+        <form id="zip-form" class="zip-form" autocomplete="off">
+          <input id="zip-input" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="ZIP code" aria-label="ZIP code" required />
+          <button id="btn-paint" class="btn btn-ink" type="submit">Paint that sky</button>
+        </form>
+      </section>
 
-    <p id="zip-error" class="error-note" role="alert"></p>
-
-    <footer class="fine-print">
-      <p>Paint your own sky: pick any US ZIP code. Weather from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>, location from <a href="https://geocoding-api.open-meteo.com/v1/search" rel="noopener">Open-Meteo geocoding</a>. A private, artistic homage — nothing is stored.</p>
-    </footer>
+      <p id="zip-error" class="error-note" role="alert"></p>
+    </div>
   </main>
   <script type="module" src="./src/main.ts"></script>
 </body>

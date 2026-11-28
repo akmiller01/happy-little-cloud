@@ -17,6 +17,7 @@ export const RAND_ZIPS: readonly string[] = [
   '58102', // Fargo-ish
   '28804', // Grand Junction-ish
   '85201', // Tucson-ish
+  '20737', // Riverdale, MD
 ]
 
 export const FALLBACK_ZIP = '10001'

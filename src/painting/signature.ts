@@ -1,6 +1,7 @@
+import { LOGICAL_W, LOGICAL_H } from './clouds'
 import type { Job } from './engine'
 import { renderJob } from './engine'
-import { LOGICAL_W, LOGICAL_H } from './clouds'
+import { strokePoints, drawStroke } from './brush'
 
 export interface SignatureSpec {
   signature: string
@@ -10,46 +11,144 @@ export interface SignatureSpec {
 
 const RED = '#cf3a32'
 
+function hashSeed(text: string, salt: number): number {
+  let h = salt >>> 0
+  for (let i = 0; i < text.length; i++) {
+    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0
+    h ^= h >>> 13
+  }
+  return h >>> 0
+}
+
+interface Baked {
+  w: number
+  h: number
+  data: Uint8ClampedArray
+}
+
+function bake(text: string, font: string): Baked {
+  const canary = document.createElement('canvas').getContext('2d')!
+  canary.font = font
+  const w = Math.ceil(canary.measureText(text).width) + 24
+  const h = 100
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const ctx = c.getContext('2d')!
+  ctx.font = font
+  ctx.fillStyle = '#ffffff'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, w / 2, h / 2 + 2)
+  const data = ctx.getImageData(0, 0, w, h).data
+  return { w, h, data }
+}
+
+function drawBrushText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  right: number,
+  centerY: number,
+  rotate: number,
+  opts: { font: string; color: string; alpha: number; stride: number; width: number; segLength: number; cap: number },
+): void {
+  const bk = bake(text, opts.font)
+  const alpha = opts.alpha
+  const seeds = hashSeed(text, 17)
+  const rng = (() => {
+    let s = seeds
+    return () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+      return s / 4294967296
+    }
+  })()
+
+  const candidates: { px: number; py: number }[] = []
+  for (let py = 2; py < bk.h - 2; py += opts.stride) {
+    for (let px = 2; px < bk.w - 2; px += opts.stride) {
+      if (bk.data[(py * bk.w + px) * 4 + 3] < 95) continue
+      candidates.push({ px, py })
+    }
+  }
+  const cap = Math.min(candidates.length, opts.cap)
+  const sampled: { px: number; py: number }[] = []
+  for (let i = 0; i < cap; i++) {
+    sampled.push(candidates[Math.floor((i / cap) * candidates.length)])
+  }
+
+  ctx.save()
+  ctx.translate(right, centerY)
+  ctx.rotate(rotate)
+  ctx.translate(-right, -centerY)
+  ctx.translate(right - bk.w, centerY - bk.h / 2)
+
+  for (const p of sampled) {
+    const ang = (rng() - 0.5) * 0.9
+    const jitter = (rng() - 0.5) * 2.6
+    const len = opts.segLength * (0.6 + rng() * 0.75)
+    const pts = strokePoints(
+      p.px + jitter,
+      p.py + jitter,
+      p.px + jitter + Math.cos(ang) * len,
+      p.py + jitter + Math.sin(ang) * len,
+      opts.width * (0.72 + rng() * 0.5),
+      alpha * (0.55 + rng() * 0.45),
+      3,
+      0.7,
+      (p.px * 0.37 + p.py * 0.11) & 0xfff,
+    )
+    drawStroke(ctx, pts, opts.color, 2, 1)
+  }
+  ctx.restore()
+}
+
 export function drawSignature(ctx: CanvasRenderingContext2D, width: number, height: number, spec: SignatureSpec): void {
   ctx.save()
-  ctx.translate(width - 36, height - 34)
 
-  const m = ctx.createLinearGradient(-320, 0, 0, 0)
-  m.addColorStop(0, 'rgba(0,0,0,0)')
-  m.addColorStop(0.75, 'rgba(0,0,0,0.28)')
-  m.addColorStop(1, 'rgba(0,0,0,0.4)')
+  const anchorRight = width - 54
+
+  // Soft vignette so the signature reads over the near hill.
+  const m = ctx.createRadialGradient(anchorRight - 120, height - 66, 24, anchorRight - 120, height - 66, 270)
+  m.addColorStop(0, 'rgba(0,0,0,0.5)')
+  m.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = m
-  ctx.fillRect(-320, -168, 326, 196)
+  ctx.fillRect(width - 460, height - 210, 460, 210)
 
-  ctx.save()
-  ctx.rotate(-0.055)
-  ctx.textAlign = 'right'
-  ctx.textBaseline = 'middle'
+  const rotate = -0.05
 
-  ctx.font = 'italic 500 37px Fraunces, Georgia, serif'
-  ctx.strokeStyle = RED
-  ctx.fillStyle = RED
-  ctx.shadowColor = 'rgba(0,0,0,0.4)'
-  ctx.shadowBlur = 3
-  ctx.lineWidth = 1.1
-  ctx.globalAlpha = 0.92
-  ctx.strokeText(spec.signature, 0, -56)
-  ctx.globalAlpha = 0.3
-  ctx.fillText(spec.signature, 0, -56)
+  drawBrushText(ctx, spec.signature, anchorRight, height - 112, rotate, {
+    font: 'italic 500 40px Fraunces, Georgia, serif',
+    color: RED,
+    alpha: 1,
+    stride: 3,
+    width: 3.3,
+    segLength: 12,
+    cap: 1100,
+  })
 
-  ctx.lineWidth = 1.4
-  ctx.globalAlpha = 0.92
-  ctx.beginPath()
-  ctx.moveTo(-200, -32)
-  ctx.quadraticCurveTo(-92, -26, 8, -29)
-  ctx.stroke()
+  // Flourish underline drawn as one long feathered stroke.
+  const flourish = strokePoints(anchorRight - 288, height - 78, anchorRight + 5, height - 74, 3.6, 1, 12, 8, 91)
+  drawStroke(ctx, flourish, RED, 3, 1)
 
-  ctx.font = 'italic 400 15px Fraunces, Georgia, serif'
-  ctx.globalAlpha = 0.9
-  ctx.fillStyle = RED
-  ctx.fillText(spec.zip, 0, -14)
-  ctx.fillText(spec.timeLabel, 0, 6)
-  ctx.restore()
+  drawBrushText(ctx, spec.zip, anchorRight, height - 54, rotate, {
+    font: 'italic 400 16px Fraunces, Georgia, serif',
+    color: RED,
+    alpha: 1,
+    stride: 3,
+    width: 2.3,
+    segLength: 7,
+    cap: 260,
+  })
+  drawBrushText(ctx, spec.timeLabel, anchorRight, height - 30, rotate, {
+    font: 'italic 400 16px Fraunces, Georgia, serif',
+    color: RED,
+    alpha: 1,
+    stride: 3,
+    width: 2.3,
+    segLength: 7,
+    cap: 280,
+  })
+
   ctx.restore()
 }
 

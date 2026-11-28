@@ -30,6 +30,7 @@ export interface CurrentWeather {
 export class ZipNotFoundError extends Error {}
 
 const GEOCODING = 'https://geocoding-api.open-meteo.com/v1/search'
+const ZIPPOT = 'https://zippopotam.us/us'
 const FORECAST = 'https://api.open-meteo.com/v1/forecast'
 
 async function fetchJson(url: string): Promise<any> {
@@ -42,22 +43,43 @@ async function fetchJson(url: string): Promise<any> {
 
 export async function geocodeZip(zip: string): Promise<PlaceResult> {
   const url = `${GEOCODING}?name=${encodeURIComponent(zip)}&count=1&countryCode=US&language=en`
+  try {
+    const body = await fetchJson(url)
+    const result = Array.isArray(body?.results) ? body.results[0] : null
+    if (result) {
+      return {
+        zip,
+        city: result.name ?? zip,
+        state: result.admin1 ?? '',
+        lat: result.latitude,
+        lon: result.longitude,
+        timezone: result.timezone ?? 'UTC',
+        elevation: typeof result.elevation === 'number' ? result.elevation : null,
+      }
+    }
+  } catch {
+    // Geocoder missing this ZIP — fall through to the US postcode lookup.
+  }
+  return geocodeZipPostcode(zip)
+}
+
+async function geocodeZipPostcode(zip: string): Promise<PlaceResult> {
   let body: any
   try {
-    body = await fetchJson(url)
+    body = await fetchJson(`${ZIPPOT}/${encodeURIComponent(zip)}`)
   } catch (err) {
     throw new ZipNotFoundError('The zip code could not be resolved.')
   }
-  const result = Array.isArray(body?.results) ? body.results[0] : null
-  if (!result) throw new ZipNotFoundError('The zip code could not be resolved.')
+  const place = Array.isArray(body?.places) ? body.places[0] : null
+  if (!place) throw new ZipNotFoundError('The zip code could not be resolved.')
   return {
     zip,
-    city: result.name ?? zip,
-    state: result.admin1 ?? '',
-    lat: result.latitude,
-    lon: result.longitude,
-    timezone: result.timezone ?? 'UTC',
-    elevation: typeof result.elevation === 'number' ? result.elevation : null,
+    city: String(place['place name'] ?? zip),
+    state: place.state ?? '',
+    lat: parseFloat(place.latitude),
+    lon: parseFloat(place.longitude),
+    timezone: 'UTC',
+    elevation: null,
   }
 }
 

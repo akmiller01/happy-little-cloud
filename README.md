@@ -9,7 +9,7 @@ Land on the page and a fresh, unique skyscape is painted in your browser — bui
 1. **Pick a ZIP.** On load, the site chooses a random US ZIP code (from a curated list of cities and mountains across the country). A few options: New York, Chicago, Miami, San Francisco, Seattle, Phoenix, Denver, Las Vegas, Houston, Dallas, Minneapolis, Nashville, Portland, Philadelphia, Austin, Fargo, Grand Junction, Tucson.
 2. **Look it up.** Open-Meteo resolves the ZIP code to coordinates and timezone, then fetches current weather (temperature, dew point, humidity, total/low/mid/high cloud cover, wind speed/direction, weather code, visibility, daylight/sunrise/sunset).
 3. **Model the sky.** The physics-based model reads the temperature–dew-point spread (cloud base ≈ 125m per degree Celsius of spread), wind speed (cloud stretch), temperature (sun and cloud-tint warmth), cloud cover (count and opacity), visibility (mist at the horizon) and elapsed time since sunrise/sunset (phase: dawn / sunrise / morning / midday / dusk / sunset / night). See `context/meteorology.md`.
-4. **Paint it.** A seeded, deterministic generative painting is rendered onto a canvas: wet-style loose gradient with criss-cross streaks, a sun or moon on its arc, dark shadow cloud silhouettes, thick bright highlight dabs, a bottom-edge blending pass, a "fluffy" lift pass, rolling hills with pines, an optional horizon mist, and procedural paper grain + vignette. The strokes are scheduled on an ~13-second timeline so the sky appears as it is painted.
+4. **Paint it.** A seeded, deterministic generative painting fills the whole browser window: wet-style loose gradient with criss-cross brush streaks, a sun or moon on its arc, dark shadow cloud silhouettes (broad, feathered brush strokes), thick bright highlight strokes along the ridge, a horizon-tinted blending pass that bleeds the cloud base into the sky, a light upward "fluff" pass, rolling hills with pines, an optional horizon mist, and procedural paper grain + vignette. Every mark is drawn as tapered, jittered brush strokes (a polyline with variable width, painted as 2–3 widths for a dry edge, medium stroke and wet core), scheduled on an ~13-second timeline so the sky appears as it is painted.
 5. **Download.** "Save as PNG" renders the full painting onto an offscreen canvas and paints onto it in thin, red, brush-like script: the artist-signature-style line `happy-little.cloud`, your ZIP code and the timestamp in the bottom-right corner.
 
 ## Development
@@ -35,26 +35,29 @@ The site deploys from the `./docs` folder of this repository.
 ## File layout
 
 ```
-index.html            Page skeleton and the painted-canvas frame
+index.html            Page skeleton — full-bleed canvas + overlay chrome
 src/
   main.ts             App shell: state machine, controls, wiring
-  weather.ts          Open-Meteo geocoding + current weather fetching and parsing
+  weather.ts          Open-Meteo geocoding + current weather (zippopotam fallback)
   sky.ts              Physics-based sky model (phase, palettes, cloud base, wind, mist)
   zipcodes.ts         Curated ZIP list for the random default
   rng.ts              Seeded PRNG (mulberry32) and Rng helper
-  style.css           The dark gallery chrome around the painting
+  style.css           Full-screen layout + glass overlay chrome
   painting/
-    clouds.ts         Cloud schedule: kinds, dab fields, timeline
-    engine.ts         Full-frame renderer (sky, sun/moon, stars, clouds, hills, grain, vignette)
+    brush.ts          Tapered brush-stroke primitives (dry edge / medium / wet core)
+    clouds.ts         Cloud schedule: kinds, stroke fields, timeline
+    engine.ts         Full-frame renderer (clear + sky, sun/moon, stars, clouds, hills, grain, vignette)
     painter.ts        Canvas class wrapping engine + rAF loop (respects reduced-motion)
-    signature.ts      PNG download + red-brush signature pass
+    signature.ts      PNG download + the stroke-drawn, thin red brush signature
 context/              Research notes (gitignored) — not part of the site or its code
 docs/                 Built site, served by GitHub Pages
 ```
 
 ## The painting — why it looks like it
 
-The technique is a wet-on-wet oil-painting approach: a loose gradient, strokes laid down while the paint is wet, then a single, gentle pass along the bottom edge of each cloud, and a final lifting pass. Nothing is 3D; it is a staged, layered brush schedule on a 2D canvas. The aesthetic goal is awe — the user watched the sky being painted before them.
+The technique is a wet-on-wet oil-painting approach: a loose gradient, strokes laid down while the paint is wet, then a single, gentle pass along the bottom edge of each cloud, and a final lifting pass. Nothing is 3D; it is a staged, layered brush schedule on a 2D canvas. Every cloud is composed of tapered, feathered strokes (a ridge of tight upward strokes, broad base strokes, a horizon-bleed blending pass, and thin "fluff" strokes) — the same visual language you get from real brushwork, not composited shapes. The aesthetic goal is awe — the user watched the sky being painted before them.
+
+The signature bakes a white glyph shape of the text and draws thousands of tiny feathered strokes along it — a hand-signed thin-red-brush effect, not a font.
 
 The site never references or mentions the artist who inspired this technique. The style is reconstructed generically from the research. This site is a private, artistic homage; it does not reproduce anyone's copyrighted artwork.
 
