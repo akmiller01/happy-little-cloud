@@ -29,11 +29,25 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "Happy Little Cloud",
-    "url": "https://happy-little.cloud/",
-    "description": "A unique, reality-based skyscape painted in your browser from real weather at any US ZIP code — offered as a downloadable PNG signed by a brush.",
-    "inLanguage": "en-US"
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "Happy Little Cloud",
+        "url": "https://happy-little.cloud/",
+        "description": "A unique, reality-based skyscape painted in your browser from real weather at any US ZIP code — offered as a downloadable PNG signed by a brush.",
+        "inLanguage": "en-US"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Happy Little Cloud",
+        "url": "https://happy-little.cloud/",
+        "description": "A web tool that paints a reality-based skyscape — clouds, sun or phased moon, region-shaped hills and mist — from live weather at a US ZIP code, and offers it as a downloadable PNG.",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "screenshot": "https://happy-little.cloud/og-image.png",
+        "inLanguage": "en-US"
+      }
+    ]
   }
   </script>
   <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WL2LPZ9T"></script>
@@ -44,9 +58,12 @@
   </script>
 </head>
 <body>
-  <canvas id="painting" width="1280" height="800" role="img" aria-label="A painted skyscape generated from live weather data"></canvas>
+  <canvas id="painting" width="1280" height="800" role="img" aria-label="A painted skyscape generated from live weather data at a US ZIP code — clouds, a sun or phased moon, and hills shaped for the state's region, offered as a downloadable PNG signed by a brush"></canvas>
 
   <main class="site">
+    <p class="sr-only">
+      Happy Little Cloud is a single-page web tool that paints a unique, reality-based skyscape from live weather at any US ZIP code: passing clouds positioned by cloud base, a sun or a realistic-phased moon, hills shaped for the environmental region of the state, a mist band, a grain texture, and a hand-drawn signature — offered as a downloadable PNG. It is free, needs no account, and uses data from Open-Meteo.
+    </p>
     <header class="masthead">
       <p class="kicker">a painted sky, from today&rsquo;s weather</p>
       <h1 class="wordmark">Happy Little Cloud</h1>
