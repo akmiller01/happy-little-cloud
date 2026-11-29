@@ -1,8 +1,9 @@
 import { LOGICAL_H, LOGICAL_W } from './clouds'
 import { renderJob, createJob, type Job } from './engine'
 import type { SkyModel } from '../sky'
+import type { Region } from '../regions'
 
-export const PAINTING_TIME = 12800
+export const PAINTING_TIME = 7900
 
 export class Painter {
   private readonly canvas: HTMLCanvasElement
@@ -50,9 +51,9 @@ export class Painter {
     this.render(this.lastElapsed)
   }
 
-  start(model: SkyModel, seed: number): void {
+  start(model: SkyModel, seed: number, region: Region): void {
     this.stop()
-    this.currentJob = createJob(model, seed)
+    this.currentJob = createJob(model, seed, region)
     this.lastElapsed = 0
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (reduced) {

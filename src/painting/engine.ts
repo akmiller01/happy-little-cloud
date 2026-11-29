@@ -1,38 +1,66 @@
 import { Rng } from '../rng'
 import type { SkyModel } from '../sky'
 import { LOGICAL_W, LOGICAL_H, TIMELINE, buildClouds, type Cloud } from './clouds'
+import { REGION_HILLS, type Region, type RidgeSpec, type TreeStyle } from '../regions'
 import { drawStroke } from './brush'
+
+export interface RidgeProfile {
+  baseY: number
+  amp1: number
+  amp2: number
+  w1: number
+  w2: number
+  p1: number
+  p2: number
+  peaks: boolean
+}
+
+export interface TreeShape {
+  x: number
+  y: number
+  h: number
+}
 
 export interface Job {
   model: SkyModel
+  region: Region
+  treeStyle: TreeStyle
   clouds: Cloud[]
   stars: { x: number; y: number; r: number; phase: number; speed: number; alpha: number }[]
-  farHil: { amp1: number; amp2: number; w1: number; w2: number; p1: number; p2: number; baseY: number }
-  nearHil: { amp1: number; amp2: number; w1: number; w2: number; p1: number; p2: number; baseY: number }
-  pines: { x: number; y: number; h: number }[]
+  farHil: RidgeProfile
+  nearHil: RidgeProfile
+  trees: TreeShape[]
   seed: number
 }
 
-function hillPoints(rng: Rng, baseY: number, ampBase: number): Job['farHil'] {
+function ridgeProfile(rng: Rng, spec: RidgeSpec, baseY: number, peaks: boolean): RidgeProfile {
   return {
     baseY,
-    amp1: ampBase * rng.range(0.6, 1.1),
-    amp2: ampBase * rng.range(0.3, 0.7),
-    w1: rng.range(0.004, 0.009),
-    w2: rng.range(0.01, 0.02),
+    amp1: spec.amp1 * rng.range(0.78, 1.18),
+    amp2: spec.amp2 * rng.range(0.78, 1.18),
+    w1: rng.range(spec.w1Range[0], spec.w1Range[1]),
+    w2: rng.range(spec.w2Range[0], spec.w2Range[1]),
     p1: rng.range(0, Math.PI * 2),
     p2: rng.range(0, Math.PI * 2),
+    peaks,
   }
 }
 
-function hillY(
-  h: Job['farHil'],
-  x: number,
-): number {
+function hillY(h: RidgeProfile, x: number): number {
+  if (h.peaks) {
+    const tri = (c: number) => {
+      const t = (((c / (2 * Math.PI)) % 1) + 1) % 1
+      return 1 - Math.abs(t * 2 - 1)
+    }
+    const peak =
+      tri(x * h.w1 + h.p1) * h.amp1 * 0.72 +
+      tri(x * h.w2 + h.p2) * h.amp2 * 0.5
+    return h.baseY - peak
+  }
   return h.baseY - (Math.sin(x * h.w1 + h.p1) * h.amp1 + Math.sin(x * h.w2 + h.p2) * h.amp2)
 }
 
-export function createJob(model: SkyModel, seed: number): Job {
+export function createJob(model: SkyModel, seed: number, region: Region): Job {
   const rng = new Rng(seed)
   const W = LOGICAL_W
   const H = LOGICAL_H
@@ -52,18 +80,19 @@ export function createJob(model: SkyModel, seed: number): Job {
     })
   }
 
-  const farHil = hillPoints(rng, horizonY + 4, 36)
-  const nearHil = hillPoints(rng, H * 0.8, 52)
+  const hills = REGION_HILLS[region]
+  const farHil = ridgeProfile(rng, hills.far, H * hills.far.baseFrac, hills.peaks)
+  const nearHil = ridgeProfile(rng, hills.near, H * hills.near.baseFrac, hills.peaks)
 
-  const pines: Job['pines'] = []
-  const pineCount = rng.int(8, 13)
-  for (let i = 0; i < pineCount; i++) {
+  const trees: Job['trees'] = []
+  const treeCount = rng.int(hills.treeCount[0], hills.treeCount[1])
+  for (let i = 0; i < treeCount; i++) {
     const x = W * rng.range(0.04, 0.95)
     const y = hillY(nearHil, x) + rng.range(-4, 6)
-    pines.push({ x, y, h: rng.range(26, 60) })
+    trees.push({ x, y, h: rng.range(hills.treeHeight[0], hills.treeHeight[1]) })
   }
 
-  return { model, clouds, stars, farHil, nearHil, pines, seed }
+  return { model, region, treeStyle: hills.treeStyle, clouds, stars, farHil, nearHil, trees, seed }
 }
 
 function easeOutCubic(t: number): number {
@@ -137,99 +166,176 @@ function drawCloudBody(ctx: CanvasRenderingContext2D, cloud: Cloud, fade: number
   ctx.restore()
 }
 
+function drawTree(
+  ctx: CanvasRenderingContext2D,
+  t: TreeShape,
+  style: TreeStyle,
+  color: string,
+  alpha: number,
+): void {
+  const top = t.y - t.h
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+
+  // Soft under-shadow, common to every style.
+  ctx.globalAlpha = alpha * 0.5
+  ctx.beginPath()
+  ctx.ellipse(t.x, t.y + 3, Math.max(t.h * 0.46, 6), Math.max(t.h * 0.14, 3), 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.globalAlpha = alpha
+
+  if (style === 'pine') {
+    ctx.beginPath()
+    ctx.moveTo(t.x, top)
+    ctx.lineTo(t.x - t.h * 0.34, top + t.h * 0.6)
+    ctx.lineTo(t.x + t.h * 0.34, top + t.h * 0.6)
+    ctx.closePath()
+    ctx.fill()
+    ctx.beginPath()
+    ctx.moveTo(t.x, top + t.h * 0.28)
+    ctx.lineTo(t.x - t.h * 0.44, top + t.h * 0.84)
+    ctx.lineTo(t.x + t.h * 0.44, top + t.h * 0.84)
+    ctx.closePath()
+    ctx.fill()
+    ctx.fillRect(t.x - 1.4, top + t.h * 0.8, 2.8, t.h * 0.24)
+  } else if (style === 'canopy') {
+    const puff = (px: number, py: number, r: number) => {
+      ctx.beginPath()
+      ctx.arc(px, py, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    puff(t.x, top + t.h * 0.38, t.h * 0.36)
+    puff(t.x - t.h * 0.2, top + t.h * 0.54, t.h * 0.26)
+    puff(t.x + t.h * 0.2, top + t.h * 0.54, t.h * 0.27)
+    ctx.fillRect(t.x - 1.6, top + t.h * 0.55, 3.2, t.h * 0.45)
+  } else if (style === 'cypress') {
+    ctx.beginPath()
+    ctx.ellipse(t.x, top + t.h * 0.44, t.h * 0.16, t.h * 0.46, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillRect(t.x - 1.2, top + t.h * 0.82, 2.4, t.h * 0.18)
+  } else if (style === 'shrub') {
+    ctx.beginPath()
+    ctx.ellipse(t.x, t.y - t.h * 0.32, t.h * 1.05, t.h * 0.5, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.ellipse(t.x + t.h * 0.55, t.y - t.h * 0.42, t.h * 0.6, t.h * 0.3, 0, 0, Math.PI * 2)
+    ctx.fill()
+  } else if (style === 'tuft') {
+    ctx.strokeStyle = color
+    ctx.lineWidth = 1.7
+    ctx.lineCap = 'round'
+    for (let k = -2; k <= 2; k++) {
+      const tipX = t.x + k * t.h * 0.42
+      const tipY = t.y - t.h * (0.8 + 0.22 * Math.abs(Math.sin(k * 1.7)))
+      ctx.beginPath()
+      ctx.moveTo(t.x, t.y)
+      ctx.quadraticCurveTo(t.x + k * t.h * 0.2, t.y - t.h * 0.5, tipX, tipY)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+}
+
 function fillHills(
   ctx: CanvasRenderingContext2D,
   job: Job,
   width: number,
   height: number,
-  hillWin: number,
+  farProgress: number,
+  nearProgress: number,
 ): void {
+  const { model } = job
   const H = height
-  const farGrad = ctx.createLinearGradient(0, H * 0.6, 0, H)
-  farGrad.addColorStop(0, job.model.palette.hillFar)
-  farGrad.addColorStop(1, job.model.palette.hillNear)
 
-  const nearGrad = ctx.createLinearGradient(0, H * 0.68, 0, H)
-  nearGrad.addColorStop(0, job.model.palette.hillNear)
-  nearGrad.addColorStop(1, '#05070e')
-
-  const offset = (1 - hillWin) * 220
-  ctx.save()
-  ctx.translate(0, offset)
-
-  ctx.fillStyle = farGrad
-  ctx.beginPath()
-  ctx.moveTo(-10, H + 10)
-  for (let x = -10; x <= width + 10; x += 26) ctx.lineTo(x, hillY(job.farHil, x))
-  ctx.lineTo(width + 10, H + 10)
-  ctx.closePath()
-  ctx.fill()
-
-  ctx.fillStyle = nearGrad
-  ctx.beginPath()
-  ctx.moveTo(-10, H + 10)
-  for (let x = -10; x <= width + 10; x += 26) ctx.lineTo(x, hillY(job.nearHil, x))
-  ctx.lineTo(width + 10, H + 10)
-  ctx.closePath()
-  ctx.fill()
-
-  // Painted ridge — one soft wet pass along each silhouette.
-  const nearRidge: { x: number; y: number; width: number; alpha: number }[] = []
-  for (let x = 0; x <= width; x += 8) {
-    nearRidge.push({ x, y: hillY(job.nearHil, x), width: 4.4, alpha: 0.5 * hillWin })
-  }
-  drawStroke(ctx, nearRidge, job.model.palette.tree, { passes: 2, fade: hillWin, seed: 71, bristle: false })
-
-  const farRidge: { x: number; y: number; width: number; alpha: number }[] = []
-  for (let x = 0; x <= width; x += 12) {
-    farRidge.push({ x, y: hillY(job.farHil, x), width: 2.8, alpha: 0.35 * hillWin })
-  }
-  drawStroke(ctx, farRidge, job.model.palette.mist, { passes: 2, fade: hillWin, seed: 53, bristle: false })
-
-  // Loose horizontal smears across the near hill.
-  for (let s = 0; s < 2; s++) {
-    const y0 = hillY(job.nearHil, 0) - 4 + s * 18
-    const sweep: { x: number; y: number; width: number; alpha: number }[] = []
-    for (let x = -10; x <= width + 10; x += 32) {
-      sweep.push({
-        x,
-        y: y0 + Math.sin(x * 0.006 + s * 2.2) * 8 + Math.sin(x * 0.017 + s) * 4,
-        width: 24 - s * 7,
-        alpha: 0.16 * hillWin,
-      })
-    }
-    drawStroke(ctx, sweep, job.model.palette.hillNear, { passes: 2, fade: 1, seed: 41 + s, bristle: false })
-  }
-
-  // Trees with a soft under-shadow.
-  ctx.fillStyle = job.model.palette.tree
-  for (const pine of job.pines) {
-    const x = pine.x
-    const topY = pine.y - pine.h
+  // --- Far hill: painted first, sweeping left to right ---
+  if (farProgress > 0) {
+    const p = farProgress
     ctx.save()
-    ctx.globalAlpha = 0.45 * hillWin
     ctx.beginPath()
-    ctx.ellipse(x, pine.y + 3, pine.h * 0.42, pine.h * 0.14, 0, 0, Math.PI * 2)
+    ctx.rect(-30, -30, width * p + 30, H + 60)
+    ctx.clip()
+
+    const farGrad = ctx.createLinearGradient(0, H * 0.6, 0, H)
+    farGrad.addColorStop(0, model.palette.hillFar)
+    farGrad.addColorStop(1, model.palette.hillNear)
+    ctx.fillStyle = farGrad
+    ctx.beginPath()
+    ctx.moveTo(-30, H + 30)
+    for (let x = -30; x <= width + 30; x += 12) ctx.lineTo(x, hillY(job.farHil, x))
+    ctx.lineTo(width + 30, H + 30)
+    ctx.closePath()
     ctx.fill()
+
+    const farRidge: { x: number; y: number; width: number; alpha: number }[] = []
+    for (let x = 0; x <= width; x += 14) {
+      farRidge.push({ x, y: hillY(job.farHil, x), width: 2.6, alpha: 0.34 * p })
+    }
+    drawStroke(ctx, farRidge, model.palette.mist, { passes: 2, fade: p, seed: 53, bristle: false })
     ctx.restore()
 
-    ctx.fillStyle = job.model.palette.tree
-    ctx.beginPath()
-    ctx.moveTo(x, topY)
-    ctx.lineTo(x - pine.h * 0.34, topY + pine.h * 0.6)
-    ctx.lineTo(x + pine.h * 0.34, topY + pine.h * 0.6)
-    ctx.closePath()
-    ctx.fill()
-    ctx.beginPath()
-    ctx.moveTo(x, topY + pine.h * 0.28)
-    ctx.lineTo(x - pine.h * 0.44, topY + pine.h * 0.84)
-    ctx.lineTo(x + pine.h * 0.44, topY + pine.h * 0.84)
-    ctx.closePath()
-    ctx.fill()
-    ctx.fillRect(x - 1.4, topY + pine.h * 0.8, 2.8, pine.h * 0.24)
+    // Soft brush blob riding the leading edge — the "painting" brush.
+    if (p < 1) {
+      const fx = Math.min(width, width * p)
+      ellipseWash(ctx, fx, hillY(job.farHil, fx) - 2, 30, 16, model.palette.hillFar, 0.5 * p)
+      ellipseWash(ctx, fx, hillY(job.farHil, fx) - 2, 15, 10, model.palette.hillNear, 0.62 * p)
+    }
   }
 
-  ctx.restore()
+  // --- Near hill: painted over the far one, full sweep ---
+  if (nearProgress > 0) {
+    const p = nearProgress
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(-30, -30, width * p + 30, H + 60)
+    ctx.clip()
+
+    const nearGrad = ctx.createLinearGradient(0, H * 0.68, 0, H)
+    nearGrad.addColorStop(0, model.palette.hillNear)
+    nearGrad.addColorStop(1, '#05070e')
+    ctx.fillStyle = nearGrad
+    ctx.beginPath()
+    ctx.moveTo(-30, H + 30)
+    for (let x = -30; x <= width + 30; x += 12) ctx.lineTo(x, hillY(job.nearHil, x))
+    ctx.lineTo(width + 30, H + 30)
+    ctx.closePath()
+    ctx.fill()
+
+    // Painted ridge along the silhouette.
+    const nearRidge: { x: number; y: number; width: number; alpha: number }[] = []
+    for (let x = 0; x <= width; x += 8) {
+      nearRidge.push({ x, y: hillY(job.nearHil, x), width: 4.4, alpha: 0.5 * p })
+    }
+    drawStroke(ctx, nearRidge, model.palette.tree, { passes: 2, fade: p, seed: 71, bristle: false })
+
+    // Loose horizontal smears across the near hill.
+    for (let s = 0; s < 2; s++) {
+      const y0 = hillY(job.nearHil, 0) - 4 + s * 18
+      const sweep: { x: number; y: number; width: number; alpha: number }[] = []
+      for (let x = -10; x <= width + 10; x += 32) {
+        sweep.push({
+          x,
+          y: y0 + Math.sin(x * 0.006 + s * 2.2) * 8 + Math.sin(x * 0.017 + s) * 4,
+          width: 24 - s * 7,
+          alpha: 0.16 * p,
+        })
+      }
+      drawStroke(ctx, sweep, model.palette.hillNear, { passes: 2, fade: p, seed: 41 + s, bristle: false })
+    }
+
+    // Trees, appearing as the sweep passes them.
+    for (const tree of job.trees) {
+      drawTree(ctx, tree, job.treeStyle, model.palette.tree, 0.95 * p)
+    }
+    ctx.restore()
+
+    if (p < 1) {
+      const fx = Math.min(width, width * p)
+      ellipseWash(ctx, fx, hillY(job.nearHil, fx) - 2, 42, 22, model.palette.hillNear, 0.62 * p)
+      ellipseWash(ctx, fx, hillY(job.nearHil, fx) - 2, 17, 12, '#0a0d18', 0.4 * p)
+    }
+  }
+
 }
 
 export function renderJob(
@@ -336,9 +442,17 @@ export function renderJob(
   ctx.restore()
   ctx.globalAlpha = 1
 
-  // Hills
-  const hillWin = easeOutCubic(windowProgress(elapsed, TIMELINE.hillsStart, TIMELINE.hillsEnd))
-  if (hillWin > 0) fillHills(ctx, job, width, height, hillWin)
+  // Hills — painted progressively, far ridge first then the near ridge.
+  const hillSpan = TIMELINE.hillsEnd - TIMELINE.hillsStart
+  const farProgress = easeOutCubic(
+    windowProgress(elapsed, TIMELINE.hillsStart, TIMELINE.hillsStart + hillSpan * 0.62),
+  )
+  const nearProgress = easeOutCubic(
+    windowProgress(elapsed, TIMELINE.hillsStart + hillSpan * 0.22, TIMELINE.hillsEnd),
+  )
+  if (farProgress > 0 || nearProgress > 0) {
+    fillHills(ctx, job, width, height, farProgress, nearProgress)
+  }
 
   // Mist band
   if (model.mist > 0) {

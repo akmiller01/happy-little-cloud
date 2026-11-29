@@ -1,6 +1,7 @@
 import './style.css'
 import { geocodeZip, fetchWeather, ZipNotFoundError, type PlaceResult, type CurrentWeather } from './weather'
 import { buildSkyModel } from './sky'
+import { regionForState } from './regions'
 import { Painter, PAINTING_TIME } from './painting/painter'
 import { LOGICAL_W, LOGICAL_H } from './painting/clouds'
 import { downloadPainting, bakeSignature, type SignatureSpec } from './painting/signature'
@@ -97,7 +98,7 @@ async function run(zip: string, manual: boolean): Promise<void> {
     if (token !== runToken) return
 
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0
-    painter.start(model, seed)
+    painter.start(model, seed, regionForState(place.state))
     currentRun = { place, weather }
     updateUrl(place.zip)
     updateReadouts(place, weather, model.label)

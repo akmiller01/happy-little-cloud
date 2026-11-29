@@ -20,21 +20,21 @@ export interface Cloud {
 
 export const TIMELINE = {
   skyStart: 0,
-  sunStart: 700,
-  sunEnd: 2500,
-  starStart: 900,
-  starEnd: 3400,
-  whiteStart: 4200,
-  whiteEnd: 7700,
-  hillsStart: 6500,
-  hillsEnd: 9500,
-  mistStart: 8600,
-  mistEnd: 11200,
-  sigStart: 11200,
-  sigEnd: 12600,
-  grainStart: 9700,
-  grainEnd: 12600,
-  end: 12800,
+  sunStart: 60,
+  sunEnd: 1000,
+  starStart: 120,
+  starEnd: 1600,
+  whiteStart: 1150,
+  whiteEnd: 3900,
+  hillsStart: 3450,
+  hillsEnd: 5400,
+  mistStart: 5100,
+  mistEnd: 6500,
+  grainStart: 5650,
+  grainEnd: 7050,
+  sigStart: 6750,
+  sigEnd: 7500,
+  end: 7900,
 }
 
 function makeCloud(
@@ -116,7 +116,7 @@ export function buildClouds(model: SkyModel, rng: Rng): Cloud[] {
     w *= model.stretch * rng.range(0.92, 1.1)
     h *= 1 + rng.range(-0.1, 0.12)
 
-    const stagger = i * 160
+    const stagger = i * 130
     const born = TIMELINE.whiteStart + stagger + rng.range(0, 120)
 
     for (const mass of emitCloudSlot(kind, cx, cy, w, h, alpha, born, tint, shadowTint)) {
@@ -130,7 +130,7 @@ export function buildClouds(model: SkyModel, rng: Rng): Cloud[] {
     const cy = H * rng.range(0.08, 0.22)
     const w = W * rng.range(0.3, 0.52)
     const h = rng.range(9, 18)
-    const born = TIMELINE.whiteStart + i * 230 + rng.range(0, 140)
+    const born = TIMELINE.whiteStart + i * 190 + rng.range(0, 120)
     for (const mass of emitCloudSlot('wispy', cx, cy, w, h, rng.range(0.45, 0.62), born, tint, shadowTint)) {
       clouds.push(mass)
     }
