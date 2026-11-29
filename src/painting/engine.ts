@@ -19,6 +19,7 @@ export interface TreeShape {
   x: number
   y: number
   h: number
+  kind: 'tree' | 'cabin'
 }
 
 export interface Job {
@@ -89,7 +90,17 @@ export function createJob(model: SkyModel, seed: number, region: Region, dims: D
   for (let i = 0; i < treeCount; i++) {
     const x = W * rng.range(0.04, 0.95)
     const y = hillY(nearHil, x) + rng.range(-4, 6)
-    trees.push({ x, y, h: rng.range(hills.treeHeight[0], hills.treeHeight[1]) })
+    trees.push({ x, y, h: rng.range(hills.treeHeight[0], hills.treeHeight[1]), kind: 'tree' })
+  }
+
+  // A little cabin replaces one tree — a small chance per painting, every region.
+  // Keep it out of the signature zone (bottom-right corner) where the brush script sits.
+  if (trees.length > 2 && rng.range(0, 1) < 0.45) {
+    const candidates = trees.filter((t) => t.x < W * 0.72)
+    const pool = candidates.length > 0 ? candidates : trees
+    const tallest = pool.reduce((best, t) => (t.h > best.h ? t : best), pool[0])
+    tallest.kind = 'cabin'
+    tallest.h = rng.range(62, 84)
   }
 
   return { model, region, treeStyle: hills.treeStyle, clouds, stars, farHil, nearHil, trees, seed }
@@ -224,6 +235,75 @@ function drawCloudBody(ctx: CanvasRenderingContext2D, cloud: Cloud, fade: number
   // Tapered skirts at both ends — short narrow washes for the thin edge.
   ellipseWash(ctx, cx - w * 0.48, cy + h * 0.08, w * 0.2, h * 0.26 * k, tint, 0.3 * alpha)
   ellipseWash(ctx, cx + w * 0.48, cy + h * 0.08, w * 0.2, h * 0.26 * k, tint, 0.3 * alpha)
+
+  ctx.restore()
+}
+
+function drawCabin(
+  ctx: CanvasRenderingContext2D,
+  t: TreeShape,
+  color: string,
+  alpha: number,
+): void {
+  const w = t.h * 1.55
+  const bodyH = t.h * 0.7
+  const roofH = t.h * 0.44
+  const x0 = t.x - w / 2
+  const bodyTop = t.y - bodyH
+
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+
+  // Soft under-shadow, like the trees.
+  ctx.globalAlpha = alpha * 0.5
+  ctx.beginPath()
+  ctx.ellipse(t.x, t.y + 3, Math.max(w * 0.62, 8), Math.max(t.h * 0.12, 3), 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.globalAlpha = alpha
+
+  // Body.
+  ctx.beginPath()
+  ctx.rect(x0, bodyTop, w, bodyH)
+  ctx.fill()
+
+  // Roof — slightly asymmetric gable with a little overhang.
+  ctx.beginPath()
+  ctx.moveTo(x0 - w * 0.1, bodyTop + 1.5)
+  ctx.lineTo(t.x + w * 0.07, bodyTop - roofH)
+  ctx.lineTo(x0 + w * 1.1, bodyTop + 1.5)
+  ctx.closePath()
+  ctx.fill()
+
+  // Warm lit window + soft glow.
+  const ww = w * 0.2
+  const wh = bodyH * 0.44
+  const wx = t.x - w * 0.08 - ww / 2
+  const wy = bodyTop + bodyH * 0.28
+  const glow = ctx.createRadialGradient(wx + ww / 2, wy + wh / 2, 1, wx + ww / 2, wy + wh / 2, w * 0.42)
+  glow.addColorStop(0, 'rgba(255, 214, 138, 0.5)')
+  glow.addColorStop(1, 'rgba(255, 214, 138, 0)')
+  ctx.save()
+  ctx.globalAlpha = alpha * 0.75
+  ctx.fillStyle = glow
+  ctx.fillRect(x0 - w * 0.3, bodyTop - roofH - 6, w * 1.6, bodyH + roofH + 6)
+  ctx.restore()
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = '#ffd98a'
+  ctx.fillRect(wx, wy, ww, wh)
+  ctx.restore()
+
+  // Door on the opposite side of the window.
+  const dw = w * 0.16
+  const dh = bodyH * 0.62
+  const dx = t.x + w * 0.28 - dw / 2
+  const dy = t.y - dh
+  ctx.save()
+  ctx.globalAlpha = alpha * 0.72
+  ctx.fillStyle = '#0d0f16'
+  ctx.fillRect(dx, dy, dw, dh)
+  ctx.restore()
 
   ctx.restore()
 }
@@ -387,7 +467,11 @@ function fillHills(
 
     // Trees, appearing as the sweep passes them.
     for (const tree of job.trees) {
-      drawTree(ctx, tree, job.treeStyle, model.palette.tree, 0.95 * p)
+      if (tree.kind === 'cabin') {
+        drawCabin(ctx, tree, model.palette.tree, 0.95 * p)
+      } else {
+        drawTree(ctx, tree, job.treeStyle, model.palette.tree, 0.95 * p)
+      }
     }
     ctx.restore()
 
