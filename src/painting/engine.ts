@@ -105,6 +105,68 @@ function windowProgress(elapsed: number, start: number, end: number): number {
   return (elapsed - start) / (end - start)
 }
 
+function hash01(n: number): number {
+  const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453
+  return s - Math.floor(s)
+}
+
+function drawPrecipitation(
+  ctx: CanvasRenderingContext2D,
+  job: Job,
+  width: number,
+  height: number,
+  elapsed: number,
+): void {
+  const { model } = job
+  if (model.precipitation === 'none') return
+  const fade = windowProgress(elapsed, TIMELINE.end - 250, TIMELINE.end + 450)
+  if (fade <= 0) return
+
+  const intensity = model.precipIntensity ?? 0.5
+  const t = Math.max(0, (elapsed - TIMELINE.end) / 1000)
+  ctx.save()
+
+  if (model.precipitation === 'rain') {
+    const count = Math.round(70 + 90 * intensity)
+    const slant = 14 + Math.min(110, (model.windMph ?? 0) * 2.6)
+    ctx.lineWidth = 1.3
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = '#c2d3e8'
+    for (let i = 0; i < count; i++) {
+      const ySpan = height + 120
+      const speed = 560 + hash01(i * 3.1 + 20) * 280
+      const y0 = hash01(i * 2.31 + 7) * ySpan
+      const x = hash01(i * 1.73 + 5) * (width + 140) - 70
+      const y = (((y0 + speed * t) % ySpan) + ySpan) % ySpan - 60
+      const len = 10 + hash01(i * 1.11 + 42) * 12
+      ctx.globalAlpha = (0.28 + hash01(i * 1.97 + 77) * 0.36) * fade
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.lineTo(x - slant * 0.016, y + len)
+      ctx.stroke()
+    }
+  } else {
+    const count = Math.round(42 + 52 * intensity)
+    for (let i = 0; i < count; i++) {
+      const fall = 34 + hash01(i * 1.71 + 60) * 32
+      const sway = 10 + hash01(i * 1.33 + 31) * 16
+      const wob = Math.sin(t * (0.7 + hash01(i * 2.13 + 12) * 0.9) + hash01(i * 1.97 + 2) * 6.2832) * sway
+      const x = hash01(i * 1.37 + 3) * (width + 80) - 40 + wob
+      const ySpan = height + 90
+      const y0 = hash01(i * 2.71 + 9) * ySpan
+      const y = (((y0 + fall * t) % ySpan) + ySpan) % ySpan - 45
+      const r = 1.1 + hash01(i * 1.97 + 51) * 2.2
+      ctx.globalAlpha = (0.4 + hash01(i * 1.43 + 43) * 0.52) * fade
+      ctx.fillStyle = '#f4f8ff'
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  ctx.restore()
+}
+
 function rgbaOf(hex: string, alpha: number): string {
   const h = hex.replace('#', '')
   const r = parseInt(h.slice(0, 2), 16)
@@ -533,6 +595,9 @@ export function renderJob(
     ctx.fillRect(0, 0, width, height)
     ctx.restore()
   }
+
+  // Precipitation — animated falling rain/snow, above the grain but under the signature.
+  drawPrecipitation(ctx, job, width, height, elapsed)
 
   // Signature — baked offscreen once, drawn in on top of everything.
   if (signatureCanvas && elapsed > TIMELINE.sigStart) {

@@ -8,6 +8,8 @@ export interface PlaceResult {
   elevation: number | null
 }
 
+export type PrecipitationType = 'none' | 'rain' | 'snow'
+
 export interface CurrentWeather {
   time: Date
   temperatureF: number
@@ -22,6 +24,10 @@ export interface CurrentWeather {
   visibilityM: number
   isDay: boolean
   precipitation: number
+  rain: number
+  snowfall: number
+  precipitationType: PrecipitationType
+  precipitationIntensity: number
   weatherCode: number
   sunrise: Date
   sunset: Date
@@ -84,6 +90,28 @@ async function geocodeZipPostcode(zip: string): Promise<PlaceResult> {
   }
 }
 
+const RAIN_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99])
+const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86])
+const HEAVY_CODES = new Set([56, 57, 65, 75, 82, 85, 86, 95, 96, 99])
+const MODERATE_CODES = new Set([53, 55, 63, 73, 77, 80, 81, 61, 66, 67, 71])
+
+function precipitationType(code: number, rain: number, snowfall: number, precipitation: number): PrecipitationType {
+  if (RAIN_CODES.has(code)) return 'rain'
+  if (SNOW_CODES.has(code)) return 'snow'
+  // Code says nothing but mm values disagree — trust the intensity of the fall.
+  if (rain > 0) return 'rain'
+  if (snowfall > 0) return 'snow'
+  if (precipitation > 0) return 'rain'
+  return 'none'
+}
+
+function precipIntensity(code: number, precipitation: number): number {
+  let base = 0.42
+  if (HEAVY_CODES.has(code)) base = 0.85
+  else if (MODERATE_CODES.has(code)) base = 0.6
+  return Math.min(1, base + Math.min(0.3, precipitation * 8))
+}
+
 function toLocalDate(iso: string): Date {
   return new Date(iso)
 }
@@ -93,7 +121,7 @@ export async function fetchWeather(place: PlaceResult): Promise<CurrentWeather> 
     latitude: String(place.lat),
     longitude: String(place.lon),
     current:
-      'temperature_2m,relative_humidity_2m,dew_point_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m,weather_code,is_day,precipitation,visibility',
+      'temperature_2m,relative_humidity_2m,dew_point_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m,weather_code,is_day,precipitation,rain,snowfall,visibility',
     daily: 'sunrise,sunset,moon_phase',
     timezone: 'auto',
     temperature_unit: 'fahrenheit',
@@ -125,7 +153,16 @@ export async function fetchWeather(place: PlaceResult): Promise<CurrentWeather> 
     visibilityM: cur.visibility,
     isDay: !!(cur.is_day === 1 || cur.is_day === true),
     precipitation: cur.precipitation ?? 0,
+    rain: typeof cur.rain === 'number' ? cur.rain : 0,
+    snowfall: typeof cur.snowfall === 'number' ? cur.snowfall : 0,
     weatherCode: cur.weather_code ?? 0,
+    precipitationType: precipitationType(
+      cur.weather_code ?? 0,
+      typeof cur.rain === 'number' ? cur.rain : 0,
+      typeof cur.snowfall === 'number' ? cur.snowfall : 0,
+      cur.precipitation ?? 0,
+    ),
+    precipitationIntensity: precipIntensity(cur.weather_code ?? 0, cur.precipitation ?? 0),
     sunrise,
     sunset,
     moonPhase: typeof daily?.moon_phase?.[0] === 'number' ? daily.moon_phase[0] : null,

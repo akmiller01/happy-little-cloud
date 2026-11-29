@@ -105,6 +105,9 @@ export interface SkyModel {
   cloudTint: string
   shadowTint: string
   gray: number
+  windMph: number
+  precipitation: 'none' | 'rain' | 'snow'
+  precipIntensity: number
 }
 
 export function lerpHex(a: string, b: string, t: number): string {
@@ -166,7 +169,11 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
   const baseM = cloudBaseMeters(spreadF)
   const night = phase === 'night'
   const cloudCover = Math.max(0, Math.min(100, weather.cloudCover))
-  const gray = Math.min(0.6, cloudCover / 100 * 0.72)
+  const precipitation = weather.precipitationType
+  const precipIntensity = weather.precipitationIntensity
+  let gray = Math.min(0.6, cloudCover / 100 * 0.72)
+  if (precipitation === 'rain') gray = Math.max(gray, 0.78)
+  else if (precipitation === 'snow') gray = Math.max(gray, 0.6)
 
   const palette = { ...PHASE_PALETTES[phase] }
   let grayTone = night ? GRAY_NIGHT : GRAY_DAY
@@ -180,38 +187,65 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
   const sunY = height * (0.72 - Math.sin(Math.PI * Math.min(1, f)) * arcHeight)
   const elev = Math.sin(Math.PI * Math.min(1, f))
   const dimmer = 1 - Math.min(1, cloudCover / 100) * 0.62
-  const sunBrightness = night ? 0 : Math.max(0.22, Math.min(1, 0.32 + 0.74 * elev)) * dimmer
+  let sunBrightness = night ? 0 : Math.max(0.22, Math.min(1, 0.32 + 0.74 * elev)) * dimmer
+  if (precipitation !== 'none') sunBrightness = 0
   const sunRadius = 30 + 26 * elev
 
   // Clouds
   let isStratus = spreadC < 3
-  const isWispy = spreadC >= 8
+  let isWispy = spreadC >= 8
+  if (precipitation === 'rain' || precipitation === 'snow') {
+    isStratus = false
+    isWispy = false
+  }
   const cloudCoverDriven = 2 + Math.round(cloudCover / 18)
   const lowBoost = (weather.cloudLow ?? 0) >= 22 ? 1 : 0
-  const cloudCount = Math.max(isStratus ? 3 : 2, Math.min(8, cloudCoverDriven + lowBoost))
+  let cloudCount = Math.max(isStratus ? 3 : 2, Math.min(8, cloudCoverDriven + lowBoost))
+  if (precipitation === 'rain') cloudCount = Math.max(cloudCount, 5)
+  else if (precipitation === 'snow') cloudCount = Math.max(cloudCount, 4)
 
   const maxWisp = weather.cloudHigh !== null ? weather.cloudHigh : 0
   let wisps = 0
   if (maxWisp >= 20) wisps = 1 + Math.round(maxWisp / 40)
   if (isWispy) wisps = Math.max(wisps, 2)
+  if (precipitation !== 'none') wisps = 0
 
   // Screen base position from physical height
   let baseHeight: number
-  if (isStratus) baseHeight = 0.085
+  if (precipitation === 'rain') baseHeight = 0.34
+  else if (precipitation === 'snow') baseHeight = 0.3
+  else if (isStratus) baseHeight = 0.085
   else baseHeight = Math.min(0.42, 0.14 + (1 - Math.min(1, Math.max(0.12, baseM / 5200))) * 0.36)
 
   const stretch = 1 + Math.min(1, weather.windMph / 62) * 0.6
-  const tempF = weather.temperatureF
-  const warmCloud = tempF >= 78 ? '#fff4df' : tempF <= 34 ? '#e9eefb' : '#ffffff'
-  const phaseTint = PHASE_CLOUD_TINT[phase]
-  const cloudTint = lerpHex(lerpHex(phaseTint, warmCloud, 0.35), palette.cloud, 0.2)
-  const shadowTint = lerpHex(palette.shadow, palette.cloud, 0.42)
+
+  let cloudTint: string
+  let shadowTint: string
+  if (precipitation === 'rain') {
+    cloudTint = '#545d72'
+    shadowTint = '#2c3140'
+  } else if (precipitation === 'snow') {
+    cloudTint = '#8b93a4'
+    shadowTint = '#454b5e'
+  } else {
+    const tempF = weather.temperatureF
+    const warmCloud = tempF >= 78 ? '#fff4df' : tempF <= 34 ? '#e9eefb' : '#ffffff'
+    const phaseTint = PHASE_CLOUD_TINT[phase]
+    cloudTint = lerpHex(lerpHex(phaseTint, warmCloud, 0.35), palette.cloud, 0.2)
+    shadowTint = lerpHex(palette.shadow, palette.cloud, 0.42)
+  }
 
   const mist = (spreadC <= 1.8 || weather.visibilityM < 4200)
     ? Math.min(0.85, (spreadC <= 1.8 ? 0.55 : 0.38) + (1.5 - Math.min(1.5, spreadC)) * 0.12)
     : 0
 
-  const starCount = night ? Math.round(96 * (1 - gray * 0.85)) : Math.round(24 * (1 - gray * 0.6))
+  const starCount = precipitation !== 'none'
+    ? 0
+    : night ? Math.round(96 * (1 - gray * 0.85)) : Math.round(24 * (1 - gray * 0.6))
+
+  let mistFinal = mist
+  if (precipitation === 'rain') mistFinal = Math.max(mistFinal, 0.55)
+  else if (precipitation === 'snow') mistFinal = Math.max(mistFinal, 0.5)
 
   return {
     phase,
@@ -233,10 +267,13 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
     isWispy,
     wisps,
     stretch,
-    mist,
+    mist: mistFinal,
     cloudTint,
     shadowTint,
     gray,
+    windMph: weather.windMph,
+    precipitation,
+    precipIntensity,
   }
 }
 

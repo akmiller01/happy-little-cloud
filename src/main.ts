@@ -95,12 +95,13 @@ async function run(zip: string, manual: boolean): Promise<void> {
     const weather = await fetchWeather(place)
     const model = buildSkyModel(weather, canvasDims().width, canvasDims().height)
     if (token !== runToken) return
+    const paintLabel = model.precipitation === 'none' ? model.label : `${model.label} · ${model.precipitation}`
 
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0
     painter.start(model, seed, regionForState(place.state))
     currentRun = { place, weather }
     updateUrl(place.zip)
-    updateReadouts(place, weather, model.label)
+    updateReadouts(place, weather, paintLabel)
 
     setStatus(`Brushing strokes over ${locationLabel(place)}…`)
     readyTimers.push(
