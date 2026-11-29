@@ -1,10 +1,10 @@
 import { LOGICAL_W, LOGICAL_H } from './clouds'
 import type { Job } from './engine'
 import { renderJob } from './engine'
-import { drawStroke, type BrushPoint } from './brush'
 
 export interface SignatureSpec {
   signature: string
+  place: string
   zip: string
   timeLabel: string
   bottomY?: number
@@ -71,50 +71,26 @@ function renderBrushGlyph(
   ctx.restore()
 }
 
-function swashPoints(x0: number, y0: number, x1: number, y1: number, width: number): BrushPoint[] {
-  const N = 26
-  const pts: BrushPoint[] = []
-  for (let i = 0; i <= N; i++) {
-    const t = i / N
-    const x = x0 + (x1 - x0) * t
-    const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI * 0.82) * 17 - Math.sin(t * Math.PI * 3.1) * 4
-    const taper = 0.1 + 0.9 * Math.sin(Math.PI * Math.pow(t, 0.72))
-    pts.push({ x, y, width: Math.max(0.5, width * taper), alpha: 1 })
-  }
-  return pts
-}
-
 function drawSignatureShape(ctx: CanvasRenderingContext2D, width: number, height: number, spec: SignatureSpec): void {
   ctx.save()
 
   const anchorRight = width - 46
   const bottomY = spec.bottomY ?? height - 60
 
-  // Soft vignette so the signature reads over the near hill.
-  const m = ctx.createRadialGradient(anchorRight - 110, bottomY - 62, 24, anchorRight - 110, bottomY - 62, 250)
-  m.addColorStop(0, 'rgba(0,0,0,0.55)')
-  m.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.fillStyle = m
-  ctx.fillRect(width - 440, bottomY - 210, 440, 210)
-
   const rotate = -0.045
 
-  renderBrushGlyph(ctx, spec.signature, anchorRight, bottomY - 84, rotate, {
+  renderBrushGlyph(ctx, spec.signature, anchorRight, bottomY - 88, rotate, {
     font: SCRIPT_FONT,
     color: RED,
     alpha: 0.94,
   })
 
-  // Flowing flourish under the word — a dip, swell, and rise like a hand-signed swash.
-  const swash = swashPoints(anchorRight - 310, bottomY - 50, anchorRight + 6, bottomY - 46, 5.2)
-  drawStroke(ctx, swash, RED, { passes: 3, fade: 1, seed: 131, bristle: false })
-
-  renderBrushGlyph(ctx, `· ${spec.zip} ·`, anchorRight, bottomY - 36, rotate, {
+  renderBrushGlyph(ctx, `· ${spec.place} · ${spec.zip} ·`, anchorRight, bottomY - 38, rotate, {
     font: SCRIPT_FONT_SMALL,
     color: RED,
     alpha: 0.94,
   })
-  renderBrushGlyph(ctx, spec.timeLabel, anchorRight, bottomY - 15, rotate, {
+  renderBrushGlyph(ctx, spec.timeLabel, anchorRight, bottomY - 14, rotate, {
     font: SCRIPT_FONT_SMALL,
     color: RED,
     alpha: 0.94,

@@ -99,6 +99,7 @@ async function run(zip: string, manual: boolean): Promise<void> {
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0
     painter.start(model, seed)
     currentRun = { place, weather }
+    updateUrl(place.zip)
     updateReadouts(place, weather, model.label)
 
     setStatus(`Brushing strokes over ${locationLabel(place)}…`)
@@ -150,7 +151,7 @@ function computeSignatureBottomY(): number {
 }
 
 function buildSignatureSpec(place: PlaceResult, weather: CurrentWeather): SignatureSpec {
-  return { signature: SIGNATURE_TEXT, zip: place.zip, timeLabel: formatStamp(weather.time), bottomY: computeSignatureBottomY() }
+  return { signature: SIGNATURE_TEXT, place: locationLabel(place), zip: place.zip, timeLabel: formatStamp(weather.time), bottomY: computeSignatureBottomY() }
 }
 
 function filenameStamp(d: Date): string {
@@ -187,6 +188,26 @@ downloadBtn.addEventListener('click', async () => {
   }
 })
 
+function sharedZipFromUrl(): string | null {
+  try {
+    const z = new URLSearchParams(window.location.search).get('z')
+    return z && /^[0-9]{5}$/.test(z) ? z : null
+  } catch {
+    return null
+  }
+}
+
+function updateUrl(zip: string): void {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    params.set('z', zip)
+    window.history.replaceState(null, '', `?${params.toString()}`)
+  } catch {
+    // URL sharing is best-effort
+  }
+}
+
 // boot
 errorEl.textContent = ''
-run(pickRandomZip(), false)
+const sharedZip = sharedZipFromUrl()
+run(sharedZip ?? pickRandomZip(), false)
