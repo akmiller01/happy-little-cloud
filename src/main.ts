@@ -160,6 +160,15 @@ function filenameStamp(d: Date): string {
 }
 
 // --- wiring ---
+const readoutToggle = document.querySelector('.readout-toggle') as HTMLButtonElement | null
+const readout = document.getElementById('weather-readout') as HTMLElement | null
+readoutToggle?.addEventListener('click', () => {
+  if (!readout) return
+  const open = !readout.classList.contains('open')
+  readout.classList.toggle('open', open)
+  readoutToggle.setAttribute('aria-expanded', String(open))
+})
+
 redrawBtn.addEventListener('click', () => {
   const zip = currentRun?.place.zip
   if (zip) run(zip, false)

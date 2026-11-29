@@ -27,11 +27,13 @@
     <header class="masthead">
       <p class="kicker">a painted sky, from today&rsquo;s weather</p>
       <h1 class="wordmark">Happy Little Cloud</h1>
-      <p class="tagline">An original skyscape, brushed stroke by stroke from real conditions over a small US zip code.</p>
     </header>
 
     <div class="dock">
-      <div class="readout" aria-label="Weather in the painting">
+      <button class="readout-toggle" type="button" aria-expanded="false" aria-controls="weather-readout">
+        <span>Weather in the painting</span><span class="chevron" aria-hidden="true"></span>
+      </button>
+      <div class="readout" id="weather-readout" aria-label="Weather in the painting">
         <div class="cell"><span class="label">location</span><span class="value" id="r-location">—</span></div>
         <div class="cell"><span class="label">time</span><span class="value" id="r-time">—</span></div>
         <div class="cell"><span class="label">temperature</span><span class="value" id="r-temp">—</span></div>
