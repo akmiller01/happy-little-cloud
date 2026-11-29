@@ -8,12 +8,29 @@ export interface SignatureSpec {
   zip: string
   timeLabel: string
   bottomY?: number
+  anchorRight?: number
+  scale?: number
 }
 
 const RED = '#cf3a32'
 
-const SCRIPT_FONT = '700 48px Caveat, Fraunces, Georgia, serif'
-const SCRIPT_FONT_SMALL = '600 22px Caveat, Fraunces, Georgia, serif'
+function SCRIPT_FONT(scale: number): string {
+  return `700 ${Math.max(14, Math.round(48 * scale))}px Caveat, Fraunces, Georgia, serif`
+}
+function SCRIPT_FONT_SMALL(scale: number): string {
+  return `600 ${Math.max(9, Math.round(22 * scale))}px Caveat, Fraunces, Georgia, serif`
+}
+
+function hashJitter(text: string): [number, number] {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  const x = ((h >>> 8) % 1000) / 1000 - 0.5
+  const y = ((h >>> 18) % 1000) / 1000 - 0.5
+  return [x * 2.4, y * 2]
+}
 
 interface Baked {
   canvas: HTMLCanvasElement
@@ -51,16 +68,17 @@ function renderBrushGlyph(
   const bk = bake(text, opts.font, opts.color)
   const drawOffsetX = right - bk.w + (bk.w - bk.textW) / 2
   const drawOffsetY = centerY - bk.h / 2
+  const [jx, jy] = hashJitter(text)
 
   ctx.save()
   ctx.translate(right, centerY)
   ctx.rotate(rotate)
   ctx.translate(-right, -centerY)
 
-  // Soft blurred painted body.
+  // Soft blurred painted body — the wet ink underlay.
   ctx.save()
-  try { ctx.filter = 'blur(2.8px)' } catch { /* filter unsupported — plain body */ }
-  ctx.globalAlpha = 0.32
+  try { ctx.filter = 'blur(3.2px)' } catch { /* filter unsupported — plain body */ }
+  ctx.globalAlpha = 0.36
   ctx.drawImage(bk.canvas, drawOffsetX, drawOffsetY, bk.w, bk.h)
   ctx.restore()
 
@@ -68,30 +86,38 @@ function renderBrushGlyph(
   ctx.globalAlpha = opts.alpha
   ctx.drawImage(bk.canvas, drawOffsetX, drawOffsetY, bk.w, bk.h)
 
+  // Wet-ink bleed — the same stroke at a low alpha with a tiny jitter.
+  ctx.save()
+  ctx.translate(jx, jy)
+  ctx.globalAlpha = 0.17
+  ctx.drawImage(bk.canvas, drawOffsetX, drawOffsetY, bk.w, bk.h)
+  ctx.restore()
+
   ctx.restore()
 }
 
 function drawSignatureShape(ctx: CanvasRenderingContext2D, width: number, height: number, spec: SignatureSpec): void {
   ctx.save()
 
-  const anchorRight = width - 46
+  const scale = spec.scale ?? 1
+  const anchorRight = spec.anchorRight ?? width - 46
   const bottomY = spec.bottomY ?? height - 60
 
   const rotate = -0.045
 
-  renderBrushGlyph(ctx, spec.signature, anchorRight, bottomY - 88, rotate, {
-    font: SCRIPT_FONT,
+  renderBrushGlyph(ctx, spec.signature, anchorRight, bottomY - 100 * scale, rotate, {
+    font: SCRIPT_FONT(scale),
     color: RED,
     alpha: 0.94,
   })
 
-  renderBrushGlyph(ctx, `· ${spec.place} · ${spec.zip} ·`, anchorRight, bottomY - 38, rotate, {
-    font: SCRIPT_FONT_SMALL,
+  renderBrushGlyph(ctx, `· ${spec.place} · ${spec.zip} ·`, anchorRight, bottomY - 34 * scale, rotate, {
+    font: SCRIPT_FONT_SMALL(scale),
     color: RED,
     alpha: 0.94,
   })
-  renderBrushGlyph(ctx, spec.timeLabel, anchorRight, bottomY - 14, rotate, {
-    font: SCRIPT_FONT_SMALL,
+  renderBrushGlyph(ctx, spec.timeLabel, anchorRight, bottomY - 15 * scale, rotate, {
+    font: SCRIPT_FONT_SMALL(scale),
     color: RED,
     alpha: 0.94,
   })

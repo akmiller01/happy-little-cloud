@@ -137,21 +137,31 @@ function pickRandomZip(): string {
   return RAND_ZIPS[Math.floor(Math.random() * RAND_ZIPS.length)]
 }
 
-function computeSignatureBottomY(): number {
+function signatureGeometry(): { bottomY: number; anchorRight: number; scale: number } {
   const canvas = document.getElementById('painting') as HTMLCanvasElement | null
   const dock = document.querySelector<HTMLElement>('.dock')
-  if (!canvas || !dock) return LOGICAL_H - 60
+  if (!canvas || !dock) return { bottomY: LOGICAL_H - 60, anchorRight: LOGICAL_W - 46, scale: 1 }
   const cr = canvas.getBoundingClientRect()
   const dr = dock.getBoundingClientRect()
-  const scale = Math.max(cr.width / LOGICAL_W, cr.height / LOGICAL_H)
-  const offsetY = (cr.height - LOGICAL_H * scale) / 2
+  const cssScale = Math.max(cr.width / LOGICAL_W, cr.height / LOGICAL_H)
+  const offsetX = (cr.width - LOGICAL_W * cssScale) / 2
+  const offsetY = (cr.height - LOGICAL_H * cssScale) / 2
+  const logicalLeft = (0 - offsetX) / cssScale
+  const logicalRight = (cr.width - offsetX) / cssScale
+  const visibleWidth = Math.max(1, logicalRight - logicalLeft)
+  const scale = Math.max(0.45, Math.min(1, visibleWidth / 620))
   const cssTop = dr.top - cr.top
-  const logicalDockTop = (cssTop - offsetY) / scale
-  return Math.max(340, logicalDockTop - 14)
+  const logicalDockTop = (cssTop - offsetY) / cssScale
+  return {
+    bottomY: Math.max(320, logicalDockTop - 24),
+    anchorRight: Math.max(logicalLeft + 40, logicalRight - 40),
+    scale,
+  }
 }
 
 function buildSignatureSpec(place: PlaceResult, weather: CurrentWeather): SignatureSpec {
-  return { signature: SIGNATURE_TEXT, place: locationLabel(place), zip: place.zip, timeLabel: formatStamp(weather.time), bottomY: computeSignatureBottomY() }
+  const geom = signatureGeometry()
+  return { signature: SIGNATURE_TEXT, place: locationLabel(place), zip: place.zip, timeLabel: formatStamp(weather.time), ...geom }
 }
 
 function filenameStamp(d: Date): string {
