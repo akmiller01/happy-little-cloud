@@ -405,28 +405,66 @@ export function renderJob(
   }
   if (model.night && starWin > 0) {
     const mr = model.moonRadius
-    ctx.save()
-    ctx.globalAlpha = starWin
-    const glow = ctx.createRadialGradient(model.moonX, model.moonY, 2, model.moonX, model.moonY, mr * 4.2)
-    glow.addColorStop(0, 'rgba(244,238,216,0.42)')
+    const phase = model.moonPhase
+    const cosT = Math.cos(2 * Math.PI * phase)
+    const waxing = phase < 0.5
+    const illumination = (1 - cosT) / 2
+
+    const glow = ctx.createRadialGradient(model.moonX, model.moonY, 2, model.moonX, model.moonY, mr * 4.4)
+    glow.addColorStop(0, `rgba(244,238,216,${0.16 + 0.44 * illumination})`)
     glow.addColorStop(1, 'rgba(0,0,0,0)')
+
+    // The unlit silhouette — visible faintly against the night sky.
+    ctx.save()
+    ctx.globalAlpha = starWin * (0.5 + 0.5 * illumination)
     ctx.fillStyle = glow
-    ctx.fillRect(model.moonX - mr * 4.2, model.moonY - mr * 4.2, mr * 8.4, mr * 8.4)
-    ctx.fillStyle = '#f2ead6'
-    ctx.beginPath()
-    ctx.arc(model.moonX, model.moonY, mr, 0, Math.PI * 2)
-    ctx.fill()
-    const sx = model.moonX + mr * 0.4
-    const sy = model.moonY - mr * 0.2
-    const shadow = ctx.createRadialGradient(sx, sy, mr * 0.1, sx, sy, mr * 1.12)
-    shadow.addColorStop(0, rgbaOf(model.palette.top, 0.96))
-    shadow.addColorStop(0.7, rgbaOf(model.palette.top, 0.88))
-    shadow.addColorStop(1, rgbaOf(model.palette.top, 0))
-    ctx.fillStyle = shadow
-    ctx.beginPath()
-    ctx.arc(sx, sy, mr * 1.12, 0, Math.PI * 2)
-    ctx.fill()
+    ctx.fillRect(model.moonX - mr * 4.4, model.moonY - mr * 4.4, mr * 8.8, mr * 8.8)
     ctx.restore()
+
+    if (illumination > 0.02) {
+      const SID = '#1d2238'
+      const LIT = '#f2ead6'
+      ctx.save()
+      ctx.globalAlpha = starWin
+      ctx.fillStyle = SID
+      ctx.beginPath()
+      ctx.arc(model.moonX, model.moonY, mr, 0, Math.PI * 2)
+      ctx.fill()
+
+      // Lit half-disc — waxing moons light the eastern (right) side.
+      ctx.fillStyle = LIT
+      ctx.beginPath()
+      if (waxing) ctx.arc(model.moonX, model.moonY, mr, -Math.PI / 2, Math.PI / 2)
+      else ctx.arc(model.moonX, model.moonY, mr, Math.PI / 2, (3 * Math.PI) / 2)
+      ctx.closePath()
+      ctx.fill()
+
+      // The elliptical terminator — thin crescent or wide gibbous.
+      const rx = Math.abs(cosT) * mr
+      if (rx > 1.5) {
+        ctx.beginPath()
+        ctx.ellipse(model.moonX, model.moonY, rx, mr, 0, 0, Math.PI * 2)
+        ctx.fillStyle = cosT > 0 ? SID : LIT
+        ctx.fill()
+      }
+
+      // Faint crater hints on the lit side.
+      if (illumination > 0.55) {
+        const s = waxing ? 1 : -1
+        ctx.fillStyle = 'rgba(120,116,96,0.32)'
+        const craters: [number, number, number][] = [
+          [0.26, -0.2, 0.15],
+          [0.16, 0.31, 0.1],
+          [0.42, 0.3, 0.08],
+        ]
+        for (const [fx, fy, fr] of craters) {
+          ctx.beginPath()
+          ctx.arc(model.moonX + s * fx * mr, model.moonY + fy * mr, fr * mr, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+      ctx.restore()
+    }
   }
 
   // Clouds — painted wash with a soft shadow base.

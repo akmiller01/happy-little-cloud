@@ -93,6 +93,7 @@ export interface SkyModel {
   moonX: number
   moonY: number
   moonRadius: number
+  moonPhase: number
   starCount: number
   cloudCount: number
   baseHeight: number
@@ -224,6 +225,7 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
     moonX: width * 0.72,
     moonY: height * 0.16,
     moonRadius: 24,
+    moonPhase: weather.moonPhase ?? 0.5,
     starCount,
     cloudCount,
     baseHeight,

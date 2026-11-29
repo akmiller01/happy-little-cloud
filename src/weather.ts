@@ -25,6 +25,7 @@ export interface CurrentWeather {
   weatherCode: number
   sunrise: Date
   sunset: Date
+  moonPhase: number | null
 }
 
 export class ZipNotFoundError extends Error {}
@@ -93,7 +94,7 @@ export async function fetchWeather(place: PlaceResult): Promise<CurrentWeather> 
     longitude: String(place.lon),
     current:
       'temperature_2m,relative_humidity_2m,dew_point_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m,weather_code,is_day,precipitation,visibility',
-    daily: 'sunrise,sunset',
+    daily: 'sunrise,sunset,moon_phase',
     timezone: 'auto',
     temperature_unit: 'fahrenheit',
     wind_speed_unit: 'mph',
@@ -127,5 +128,6 @@ export async function fetchWeather(place: PlaceResult): Promise<CurrentWeather> 
     weatherCode: cur.weather_code ?? 0,
     sunrise,
     sunset,
+    moonPhase: typeof daily?.moon_phase?.[0] === 'number' ? daily.moon_phase[0] : null,
   }
 }
