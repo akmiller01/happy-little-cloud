@@ -85,6 +85,7 @@ export interface SkyModel {
   phase: Phase
   label: string
   night: boolean
+  daylight: number
   palette: SkyPalette
   sunX: number
   sunY: number
@@ -225,6 +226,17 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
   const sunX = width * (0.12 + 0.76 * f)
   const sunY = height * (0.72 - Math.sin(Math.PI * Math.min(1, f)) * arcHeight)
   const elev = Math.sin(Math.PI * Math.min(1, f))
+  const daylight = night ? 0 : Math.min(1, Math.max(0, elev * 1.22))
+
+  // Foreground takes the sun's light — warm the tree/hill palette toward a sunlit tone.
+  if (daylight > 0) {
+    // Sunlit ground vs. dark warm-brown silhouettes — the inspiration look.
+    const sunWarm = lerpHex(palette.sun, '#d9a45e', 0.5)
+    const silhouette = lerpHex(palette.tree, '#5c4227', 0.42 * daylight)
+    palette.tree = lerpHex(palette.tree, silhouette, 0.35 * daylight)
+    palette.hillNear = lerpHex(palette.hillNear, sunWarm, 0.52 * daylight)
+    palette.hillFar = lerpHex(palette.hillFar, sunWarm, 0.18 * daylight)
+  }
   const dimmer = 1 - Math.min(1, cloudCover / 100) * 0.62
   let sunBrightness = night ? 0 : Math.max(0.22, Math.min(1, 0.32 + 0.74 * elev)) * dimmer
   if (precipitation !== 'none') sunBrightness = 0
@@ -281,9 +293,7 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
     ? Math.min(0.85, (spreadC <= 1.8 ? 0.55 : 0.38) + (1.5 - Math.min(1.5, spreadC)) * 0.12)
     : 0
 
-  const starCount = precipitation !== 'none'
-    ? 0
-    : night ? Math.round(96 * (1 - gray * 0.85)) : Math.round(24 * (1 - gray * 0.6))
+  const starCount = precipitation !== 'none' || !night ? 0 : Math.round(96 * (1 - gray * 0.85))
 
   let mistFinal = mist
   if (precipitation === 'rain') mistFinal = Math.max(mistFinal, 0.55)
@@ -293,6 +303,7 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
     phase,
     label: PHASE_LABELS[phase],
     night,
+    daylight,
     palette,
     sunX,
     sunY,

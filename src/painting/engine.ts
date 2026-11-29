@@ -259,6 +259,7 @@ function drawCabin(
   t: TreeShape,
   color: string,
   alpha: number,
+  daylight: number,
 ): void {
   const w = t.h * 1.55
   const bodyH = t.h * 0.7
@@ -290,24 +291,34 @@ function drawCabin(
   ctx.closePath()
   ctx.fill()
 
-  // Warm lit window + soft glow.
+  // Window — warm lit pane + soft glow when the sun is low; dark glass by day.
   const ww = w * 0.2
   const wh = bodyH * 0.44
   const wx = t.x - w * 0.08 - ww / 2
   const wy = bodyTop + bodyH * 0.28
-  const glow = ctx.createRadialGradient(wx + ww / 2, wy + wh / 2, 1, wx + ww / 2, wy + wh / 2, w * 0.42)
-  glow.addColorStop(0, 'rgba(255, 214, 138, 0.5)')
-  glow.addColorStop(1, 'rgba(255, 214, 138, 0)')
-  ctx.save()
-  ctx.globalAlpha = alpha * 0.75
-  ctx.fillStyle = glow
-  ctx.fillRect(x0 - w * 0.3, bodyTop - roofH - 6, w * 1.6, bodyH + roofH + 6)
-  ctx.restore()
-  ctx.save()
-  ctx.globalAlpha = alpha
-  ctx.fillStyle = '#ffd98a'
-  ctx.fillRect(wx, wy, ww, wh)
-  ctx.restore()
+  const lit = daylight < 0.42
+  const litAlpha = 1 - Math.min(1, daylight * 1.35)
+  if (lit) {
+    const glow = ctx.createRadialGradient(wx + ww / 2, wy + wh / 2, 1, wx + ww / 2, wy + wh / 2, w * 0.42)
+    glow.addColorStop(0, `rgba(255, 214, 138, ${0.5 * litAlpha})`)
+    glow.addColorStop(1, 'rgba(255, 214, 138, 0)')
+    ctx.save()
+    ctx.globalAlpha = alpha * 0.75 * litAlpha
+    ctx.fillStyle = glow
+    ctx.fillRect(x0 - w * 0.3, bodyTop - roofH - 6, w * 1.6, bodyH + roofH + 6)
+    ctx.restore()
+    ctx.save()
+    ctx.globalAlpha = alpha * litAlpha
+    ctx.fillStyle = '#ffd98a'
+    ctx.fillRect(wx, wy, ww, wh)
+    ctx.restore()
+  } else {
+    ctx.save()
+    ctx.globalAlpha = alpha * 0.9
+    ctx.fillStyle = lerpHex('#0e1218', color, 0.35)
+    ctx.fillRect(wx, wy, ww, wh)
+    ctx.restore()
+  }
 
   // Door on the opposite side of the window.
   const dw = w * 0.16
@@ -316,7 +327,7 @@ function drawCabin(
   const dy = t.y - dh
   ctx.save()
   ctx.globalAlpha = alpha * 0.72
-  ctx.fillStyle = '#0d0f16'
+  ctx.fillStyle = lerpHex('#0d0f16', color, 0.55 * daylight)
   ctx.fillRect(dx, dy, dw, dh)
   ctx.restore()
 
@@ -541,7 +552,7 @@ function fillHills(
 
     const nearGrad = ctx.createLinearGradient(0, H * 0.68, 0, H)
     nearGrad.addColorStop(0, model.palette.hillNear)
-    nearGrad.addColorStop(1, '#05070e')
+    nearGrad.addColorStop(1, lerpHex('#05070e', model.palette.hillNear, 0.65 * model.daylight))
     ctx.fillStyle = nearGrad
     ctx.beginPath()
     ctx.moveTo(-30, H + 30)
@@ -573,20 +584,36 @@ function fillHills(
     }
 
     // Foreground meadow bank — soft saturated ground plane at the base, warm-lit
+    const grassTint = model.daylight > 0
+      ? lerpHex(lerpHex(model.palette.hillNear, '#4d7139', 0.38), model.palette.sun, 0.2 * model.daylight)
+      : lerpHex(model.palette.hillNear, '#4d7139', 0.38)
     const meadowGrad = ctx.createLinearGradient(0, H * 0.86, 0, H)
-    meadowGrad.addColorStop(0, lerpHex(model.palette.hillNear, '#4d7139', 0.38))
+    meadowGrad.addColorStop(0, grassTint)
     meadowGrad.addColorStop(0.5, lerpHex(model.palette.hillNear, '#35522b', 0.38))
-    meadowGrad.addColorStop(1, '#0a0d15')
+    meadowGrad.addColorStop(1, lerpHex('#0a0d15', model.palette.hillNear, 0.68 * model.daylight))
     ctx.save()
     ctx.globalAlpha = 0.85 * p
     ctx.fillStyle = meadowGrad
     ctx.fillRect(-30, H * 0.9, width + 60, H * 0.1 + 30)
     ctx.restore()
 
+    // Warm sun wash over the foreground — late-light haze lying on the ground.
+    if (model.daylight > 0) {
+      const lift = ctx.createLinearGradient(0, H * 0.6, 0, H)
+      lift.addColorStop(0, 'rgba(0,0,0,0)')
+      lift.addColorStop(1, rgbaOf(lerpHex(model.palette.sun, '#d9a45e', 0.4), 0.9))
+      ctx.save()
+      ctx.globalAlpha = 0.5 * model.daylight * p
+      ctx.globalCompositeOperation = 'screen'
+      ctx.fillStyle = lift
+      ctx.fillRect(-30, H * 0.6, width + 60, H * 0.4 + 30)
+      ctx.restore()
+    }
+
     // Trees, appearing as the sweep passes them.
     for (const tree of job.trees) {
       if (tree.kind === 'cabin') {
-        drawCabin(ctx, tree, model.palette.tree, 0.95 * p)
+        drawCabin(ctx, tree, model.palette.tree, 0.95 * p, model.daylight)
       } else {
         drawTree(ctx, tree, job.treeStyle, model.palette.tree, 0.95 * p)
       }
