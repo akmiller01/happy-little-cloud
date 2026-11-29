@@ -3,7 +3,7 @@ import { geocodeZip, fetchWeather, ZipNotFoundError, type PlaceResult, type Curr
 import { buildSkyModel } from './sky'
 import { Painter, PAINTING_TIME } from './painting/painter'
 import { LOGICAL_W, LOGICAL_H } from './painting/clouds'
-import { downloadPainting } from './painting/signature'
+import { downloadPainting, bakeSignature, type SignatureSpec } from './painting/signature'
 import { RAND_ZIPS } from './zipcodes'
 
 const SIGNATURE_TEXT = 'happy-little.cloud'
@@ -84,6 +84,7 @@ function updateReadouts(place: PlaceResult, weather: CurrentWeather, phaseLabel:
 async function run(zip: string, manual: boolean): Promise<void> {
   const token = ++runToken
   clearTimers()
+  painter.clearSignature()
   setButtons({ redraw: false, download: false })
   errorNote('')
   if (manual) zipInput.disabled = true
@@ -102,8 +103,16 @@ async function run(zip: string, manual: boolean): Promise<void> {
 
     setStatus(`Brushing strokes over ${locationLabel(place)}…`)
     readyTimers.push(
-      setTimeout(() => {
+      setTimeout(async () => {
         if (token !== runToken) return
+        try {
+          const spec = buildSignatureSpec(place, weather)
+          const sigCanvas = await bakeSignature(spec)
+          if (token !== runToken) return
+          painter.setSignature(sigCanvas)
+        } catch {
+          // signature is decorative — the painting still counts as complete
+        }
         setStatus(`Your sky is ready — over ${locationLabel(place)}.`)
         setButtons({ redraw: true, download: true })
       }, PAINTING_TIME + 800),
@@ -125,6 +134,23 @@ async function run(zip: string, manual: boolean): Promise<void> {
 
 function pickRandomZip(): string {
   return RAND_ZIPS[Math.floor(Math.random() * RAND_ZIPS.length)]
+}
+
+function computeSignatureBottomY(): number {
+  const canvas = document.getElementById('painting') as HTMLCanvasElement | null
+  const dock = document.querySelector<HTMLElement>('.dock')
+  if (!canvas || !dock) return LOGICAL_H - 60
+  const cr = canvas.getBoundingClientRect()
+  const dr = dock.getBoundingClientRect()
+  const scale = Math.max(cr.width / LOGICAL_W, cr.height / LOGICAL_H)
+  const offsetY = (cr.height - LOGICAL_H * scale) / 2
+  const cssTop = dr.top - cr.top
+  const logicalDockTop = (cssTop - offsetY) / scale
+  return Math.max(340, logicalDockTop - 14)
+}
+
+function buildSignatureSpec(place: PlaceResult, weather: CurrentWeather): SignatureSpec {
+  return { signature: SIGNATURE_TEXT, zip: place.zip, timeLabel: formatStamp(weather.time), bottomY: computeSignatureBottomY() }
 }
 
 function filenameStamp(d: Date): string {
@@ -152,11 +178,10 @@ form.addEventListener('submit', (e) => {
 downloadBtn.addEventListener('click', async () => {
   const job = painter.job
   if (!currentRun || !job) return
-  const timeLabel = formatStamp(currentRun.weather.time)
   const filename = `happy-little-cloud-${currentRun.place.zip}-${filenameStamp(currentRun.weather.time)}.png`
   try {
-    await document.fonts.ready
-    await downloadPainting(job, { signature: SIGNATURE_TEXT, zip: currentRun.place.zip, timeLabel }, filename)
+    const spec = buildSignatureSpec(currentRun.place, currentRun.weather)
+    await downloadPainting(job, spec, filename)
   } catch {
     setStatus('Could not save this painting — please try again.')
   }

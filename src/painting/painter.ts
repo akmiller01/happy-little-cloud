@@ -12,6 +12,7 @@ export class Painter {
   private startTime = 0
   private lastElapsed = 0
   private frozen = false
+  private signatureCanvas: HTMLCanvasElement | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -33,7 +34,20 @@ export class Painter {
 
   private render(elapsed: number): void {
     if (!this.currentJob) return
-    renderJob(this.ctx, this.currentJob, elapsed, LOGICAL_W, LOGICAL_H)
+    renderJob(this.ctx, this.currentJob, elapsed, LOGICAL_W, LOGICAL_H, this.signatureCanvas)
+  }
+
+  setSignature(canvas: HTMLCanvasElement | null): void {
+    this.signatureCanvas = canvas
+    this.render(this.lastElapsed)
+  }
+
+  clearSignature(): void {
+    this.signatureCanvas = null
+  }
+
+  renderNow(): void {
+    this.render(this.lastElapsed)
   }
 
   start(model: SkyModel, seed: number): void {

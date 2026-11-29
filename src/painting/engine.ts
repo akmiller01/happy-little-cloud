@@ -1,12 +1,11 @@
 import { Rng } from '../rng'
 import type { SkyModel } from '../sky'
-import { buildClouds, TIMELINE, LOGICAL_W, LOGICAL_H, type Cloud, type Wisp } from './clouds'
-import { drawStroke, strokePoints } from './brush'
+import { LOGICAL_W, LOGICAL_H, TIMELINE, buildClouds, type Cloud } from './clouds'
+import { drawStroke } from './brush'
 
 export interface Job {
   model: SkyModel
   clouds: Cloud[]
-  wisps: Wisp[]
   stars: { x: number; y: number; r: number; phase: number; speed: number; alpha: number }[]
   farHil: { amp1: number; amp2: number; w1: number; w2: number; p1: number; p2: number; baseY: number }
   nearHil: { amp1: number; amp2: number; w1: number; w2: number; p1: number; p2: number; baseY: number }
@@ -39,7 +38,7 @@ export function createJob(model: SkyModel, seed: number): Job {
   const H = LOGICAL_H
   const horizonY = H * 0.72
 
-  const { clouds, wisps } = buildClouds(model, rng)
+  const clouds = buildClouds(model, rng)
 
   const stars: Job['stars'] = []
   for (let i = 0; i < model.starCount; i++) {
@@ -64,7 +63,7 @@ export function createJob(model: SkyModel, seed: number): Job {
     pines.push({ x, y, h: rng.range(26, 60) })
   }
 
-  return { model, clouds, wisps, stars, farHil, nearHil, pines, seed }
+  return { model, clouds, stars, farHil, nearHil, pines, seed }
 }
 
 function easeOutCubic(t: number): number {
@@ -85,6 +84,59 @@ function rgbaOf(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`
 }
 
+function ellipseWash(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  color: string,
+  alpha: number,
+): void {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, rx)
+  g.addColorStop(0, rgbaOf(color, alpha))
+  g.addColorStop(0.62, rgbaOf(color, alpha * 0.58))
+  g.addColorStop(1, rgbaOf(color, 0))
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(1, ry / rx)
+  ctx.translate(-x, -y)
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(x, y, rx, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+function drawCloudBody(ctx: CanvasRenderingContext2D, cloud: Cloud, fade: number): void {
+  const { cx, w, h, tint, shadowTint } = cloud
+  const alpha = fade * cloud.alpha
+  if (alpha <= 0.01) return
+
+  const k = cloud.kind === 'stratus' ? 1.55 : cloud.kind === 'wispy' ? 0.72 : 1
+  const cy = cloud.cy
+
+  ctx.save()
+  ctx.globalAlpha = 1
+
+  // Soft shadow mass under the cloud — one wide, flat, feathered wash.
+  ellipseWash(ctx, cx, cy + h * 0.34, w * 0.64, h * 0.5 * k, shadowTint, 0.3 * alpha)
+
+  // Main volume — three overlapping broad washes for a bumpy silhouette.
+  ellipseWash(ctx, cx - w * 0.24, cy + h * 0.02, w * 0.4, h * 0.52 * k, tint, 0.5 * alpha)
+  ellipseWash(ctx, cx + w * 0.22, cy + h * 0.04, w * 0.42, h * 0.5 * k, tint, 0.5 * alpha)
+  ellipseWash(ctx, cx, cy - h * 0.12, w * 0.46, h * 0.56 * k, tint, 0.62 * alpha)
+
+  // Bright crest — a narrow soft wash along the top, catching light.
+  ellipseWash(ctx, cx - w * 0.04, cy - h * 0.34, w * 0.34, h * 0.3 * k, tint, 0.44 * alpha)
+
+  // Tapered skirts at both ends — short narrow washes for the thin edge.
+  ellipseWash(ctx, cx - w * 0.48, cy + h * 0.08, w * 0.2, h * 0.26 * k, tint, 0.3 * alpha)
+  ellipseWash(ctx, cx + w * 0.48, cy + h * 0.08, w * 0.2, h * 0.26 * k, tint, 0.3 * alpha)
+
+  ctx.restore()
+}
+
 function fillHills(
   ctx: CanvasRenderingContext2D,
   job: Job,
@@ -93,13 +145,13 @@ function fillHills(
   hillWin: number,
 ): void {
   const H = height
-  const farGrad = ctx.createLinearGradient(0, H * 0.64, 0, H)
+  const farGrad = ctx.createLinearGradient(0, H * 0.6, 0, H)
   farGrad.addColorStop(0, job.model.palette.hillFar)
-  farGrad.addColorStop(1, '#0b0e1a')
+  farGrad.addColorStop(1, job.model.palette.hillNear)
 
-  const nearGrad = ctx.createLinearGradient(0, H * 0.72, 0, H)
+  const nearGrad = ctx.createLinearGradient(0, H * 0.68, 0, H)
   nearGrad.addColorStop(0, job.model.palette.hillNear)
-  nearGrad.addColorStop(1, '#080a13')
+  nearGrad.addColorStop(1, '#05070e')
 
   const offset = (1 - hillWin) * 220
   ctx.save()
@@ -108,7 +160,7 @@ function fillHills(
   ctx.fillStyle = farGrad
   ctx.beginPath()
   ctx.moveTo(-10, H + 10)
-  for (let x = -10; x <= width + 10; x += 28) ctx.lineTo(x, hillY(job.farHil, x))
+  for (let x = -10; x <= width + 10; x += 26) ctx.lineTo(x, hillY(job.farHil, x))
   ctx.lineTo(width + 10, H + 10)
   ctx.closePath()
   ctx.fill()
@@ -116,60 +168,62 @@ function fillHills(
   ctx.fillStyle = nearGrad
   ctx.beginPath()
   ctx.moveTo(-10, H + 10)
-  for (let x = -10; x <= width + 10; x += 28) ctx.lineTo(x, hillY(job.nearHil, x))
+  for (let x = -10; x <= width + 10; x += 26) ctx.lineTo(x, hillY(job.nearHil, x))
   ctx.lineTo(width + 10, H + 10)
   ctx.closePath()
   ctx.fill()
 
-  // Feathered ridge strokes along the silhouette — one far, one near.
-  ctx.save()
-  const ridgePts: { x: number; y: number; width: number; alpha: number }[] = []
-  for (let x = 0; x <= width; x += 6) {
-    ridgePts.push({ x, y: hillY(job.farHil, x), width: 2.6, alpha: 0.5 * hillWin })
+  // Painted ridge — one soft wet pass along each silhouette.
+  const nearRidge: { x: number; y: number; width: number; alpha: number }[] = []
+  for (let x = 0; x <= width; x += 8) {
+    nearRidge.push({ x, y: hillY(job.nearHil, x), width: 4.4, alpha: 0.5 * hillWin })
   }
-  drawStroke(ctx, ridgePts, job.model.palette.mist, { passes: 2, fade: 1, seed: 17, bristle: true })
-  ctx.restore()
+  drawStroke(ctx, nearRidge, job.model.palette.tree, { passes: 2, fade: hillWin, seed: 71, bristle: false })
 
-  // Horizontal feathered strokes across the ridge — loose brushwork.
-  for (let s = 0; s < 3; s++) {
-    const y0 = hillY(job.nearHil, 0) - 8 + s * 14
+  const farRidge: { x: number; y: number; width: number; alpha: number }[] = []
+  for (let x = 0; x <= width; x += 12) {
+    farRidge.push({ x, y: hillY(job.farHil, x), width: 2.8, alpha: 0.35 * hillWin })
+  }
+  drawStroke(ctx, farRidge, job.model.palette.mist, { passes: 2, fade: hillWin, seed: 53, bristle: false })
+
+  // Loose horizontal smears across the near hill.
+  for (let s = 0; s < 2; s++) {
+    const y0 = hillY(job.nearHil, 0) - 4 + s * 18
     const sweep: { x: number; y: number; width: number; alpha: number }[] = []
-    for (let x = -10; x <= width + 10; x += 24) {
-      sweep.push({ x, y: y0 + Math.sin(x * 0.006 + s * 2.2) * 9 + Math.sin(x * 0.017 + s) * 5, width: 26 - s * 6, alpha: 0.24 * hillWin })
+    for (let x = -10; x <= width + 10; x += 32) {
+      sweep.push({
+        x,
+        y: y0 + Math.sin(x * 0.006 + s * 2.2) * 8 + Math.sin(x * 0.017 + s) * 4,
+        width: 24 - s * 7,
+        alpha: 0.16 * hillWin,
+      })
     }
-    drawStroke(ctx, sweep, job.model.palette.hillNear, { passes: 3, fade: 1, seed: 33 + s, bristle: true })
+    drawStroke(ctx, sweep, job.model.palette.hillNear, { passes: 2, fade: 1, seed: 41 + s, bristle: false })
   }
 
-  // Near ridge — a solid wet pass.
-  ctx.save()
-  ctx.globalAlpha = 0.8 * hillWin
-  ctx.strokeStyle = job.model.palette.tree
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = 5
-  ctx.beginPath()
-  for (let x = -10; x <= width + 10; x += 8) {
-    const y = hillY(job.nearHil, x)
-    if (x === -10) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
-  }
-  ctx.stroke()
-  ctx.restore()
-
+  // Trees with a soft under-shadow.
   ctx.fillStyle = job.model.palette.tree
   for (const pine of job.pines) {
     const x = pine.x
     const topY = pine.y - pine.h
+    ctx.save()
+    ctx.globalAlpha = 0.45 * hillWin
+    ctx.beginPath()
+    ctx.ellipse(x, pine.y + 3, pine.h * 0.42, pine.h * 0.14, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+
+    ctx.fillStyle = job.model.palette.tree
     ctx.beginPath()
     ctx.moveTo(x, topY)
-    ctx.lineTo(x - pine.h * 0.34, topY + pine.h * 0.58)
-    ctx.lineTo(x + pine.h * 0.34, topY + pine.h * 0.58)
+    ctx.lineTo(x - pine.h * 0.34, topY + pine.h * 0.6)
+    ctx.lineTo(x + pine.h * 0.34, topY + pine.h * 0.6)
     ctx.closePath()
     ctx.fill()
     ctx.beginPath()
-    ctx.moveTo(x, topY + pine.h * 0.3)
-    ctx.lineTo(x - pine.h * 0.44, topY + pine.h * 0.82)
-    ctx.lineTo(x + pine.h * 0.44, topY + pine.h * 0.82)
+    ctx.moveTo(x, topY + pine.h * 0.28)
+    ctx.lineTo(x - pine.h * 0.44, topY + pine.h * 0.84)
+    ctx.lineTo(x + pine.h * 0.44, topY + pine.h * 0.84)
     ctx.closePath()
     ctx.fill()
     ctx.fillRect(x - 1.4, topY + pine.h * 0.8, 2.8, pine.h * 0.24)
@@ -184,6 +238,7 @@ export function renderJob(
   elapsed: number,
   width: number,
   height: number,
+  signatureCanvas?: HTMLCanvasElement | null,
 ): void {
   const { model } = job
   const horizonY = height * 0.72
@@ -206,31 +261,7 @@ export function renderJob(
   ctx.fillStyle = skyDown
   ctx.fillRect(0, horizonY, width, height - horizonY)
 
-  // Criss-cross brush streaks — painted in place, fading in as the sky wets.
-  const streakWin = windowProgress(elapsed, TIMELINE.streakStart, TIMELINE.streakEnd)
-  if (streakWin > 0) {
-    const alpha = 0.13 * easeOutCubic(streakWin)
-    ctx.globalAlpha = 1
-    const streakCount = 6
-    for (let i = 0; i < streakCount; i++) {
-      const yFrac = [0.1, 0.2, 0.31, 0.45, 0.56, 0.66][i]
-      const y = height * yFrac
-      const pts = strokePoints(
-        -width * 0.05,
-        y,
-        width * 1.05,
-        y + Math.sin(i * 2.1) * 26,
-        24 + i * 13,
-        alpha,
-        9,
-        9,
-        i * 7.3,
-      )
-      drawStroke(ctx, pts, model.palette.streak, { seed: i * 7.3, passes: 3, bristle: true })
-    }
-  }
-
-  // Sun glow + disc (glow is soft airy light; a radial gradient reads correctly)
+  // Sun glow + disc
   const sunWin = easeOutCubic(windowProgress(elapsed, TIMELINE.sunStart, TIMELINE.sunEnd))
   if (!model.night && sunWin > 0) {
     const r = model.sunRadius
@@ -252,7 +283,7 @@ export function renderJob(
     ctx.restore()
   }
 
-  // Stars + moon
+  // Stars
   const starWin = windowProgress(elapsed, TIMELINE.starStart, TIMELINE.starEnd)
   if (starWin > 0) {
     ctx.save()
@@ -269,65 +300,37 @@ export function renderJob(
   if (model.night && starWin > 0) {
     const mr = model.moonRadius
     ctx.save()
-    ctx.globalAlpha = 0.9 * starWin
+    ctx.globalAlpha = starWin
     const glow = ctx.createRadialGradient(model.moonX, model.moonY, 2, model.moonX, model.moonY, mr * 4.2)
-    glow.addColorStop(0, 'rgba(244,238,216,0.5)')
+    glow.addColorStop(0, 'rgba(244,238,216,0.42)')
     glow.addColorStop(1, 'rgba(0,0,0,0)')
     ctx.fillStyle = glow
     ctx.fillRect(model.moonX - mr * 4.2, model.moonY - mr * 4.2, mr * 8.4, mr * 8.4)
-    ctx.fillStyle = '#f0e8d4'
+    ctx.fillStyle = '#f2ead6'
     ctx.beginPath()
     ctx.arc(model.moonX, model.moonY, mr, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = model.palette.top
+    const sx = model.moonX + mr * 0.4
+    const sy = model.moonY - mr * 0.2
+    const shadow = ctx.createRadialGradient(sx, sy, mr * 0.1, sx, sy, mr * 1.12)
+    shadow.addColorStop(0, rgbaOf(model.palette.top, 0.96))
+    shadow.addColorStop(0.7, rgbaOf(model.palette.top, 0.88))
+    shadow.addColorStop(1, rgbaOf(model.palette.top, 0))
+    ctx.fillStyle = shadow
     ctx.beginPath()
-    ctx.arc(model.moonX + mr * 0.42, model.moonY - mr * 0.22, mr * 0.86, 0, Math.PI * 2)
+    ctx.arc(sx, sy, mr * 1.12, 0, Math.PI * 2)
     ctx.fill()
     ctx.restore()
   }
 
-  // Clouds — shadow, highlight, wispy, blend, fluff. Each pass is a set of
-  // feathered strokes appearing in the order the artist would lay pigment down.
-  const drift = Math.sin(elapsed / 9000) * 5
+  // Clouds — painted wash with a soft shadow base.
+  const drift = Math.sin(elapsed / 9000) * 3
   ctx.save()
   ctx.translate(drift, 0)
 
   for (const cloud of job.clouds) {
-    for (const stroke of cloud.shadowStrokes) {
-      if (elapsed < stroke.born) continue
-      const fade = windowProgress(elapsed, stroke.born, stroke.born + 420)
-      drawStroke(ctx, stroke.points, model.shadowTint, { passes: 1, fade, seed: stroke.seed, bristle: true })
-    }
-  }
-
-  for (const cloud of job.clouds) {
-    for (const stroke of cloud.whiteStrokes) {
-      if (elapsed < stroke.born) continue
-      const fade = windowProgress(elapsed, stroke.born, stroke.born + 380)
-      drawStroke(ctx, stroke.points, cloud.tint, { passes: 3, fade, seed: stroke.seed, bristle: true })
-    }
-  }
-
-  for (const wisp of job.wisps) {
-    if (elapsed < wisp.born) continue
-    const fade = windowProgress(elapsed, wisp.born, wisp.born + 460)
-    drawStroke(ctx, wisp.points, model.palette.cloud, { passes: 2, fade, seed: wisp.seed, bristle: true })
-  }
-
-  for (const cloud of job.clouds) {
-    for (const stroke of cloud.blendStrokes) {
-      if (elapsed < stroke.born) continue
-      const p = windowProgress(elapsed, stroke.born, stroke.born + 700)
-      drawStroke(ctx, stroke.points, model.palette.horizon, { passes: 2, fade: p, seed: stroke.seed, bristle: true })
-    }
-  }
-
-  for (const cloud of job.clouds) {
-    for (const stroke of cloud.fluffStrokes) {
-      if (elapsed < stroke.born) continue
-      const fade = windowProgress(elapsed, stroke.born, stroke.born + 560)
-      drawStroke(ctx, stroke.points, cloud.tint, { passes: 2, fade, seed: stroke.seed, bristle: true })
-    }
+    const fade = windowProgress(elapsed, cloud.born, cloud.born + 850)
+    if (fade > 0) drawCloudBody(ctx, cloud, fade)
   }
 
   ctx.restore()
@@ -360,7 +363,6 @@ export function renderJob(
     ctx.globalAlpha = 0.3 * grainWin
     ctx.globalCompositeOperation = 'overlay'
     ctx.imageSmoothingEnabled = true
-    // soft blotchy grain — upscale a low-res tile so there is no checkerboard
     ctx.drawImage(grainSource(), 0, 0, width, height)
     ctx.restore()
     const vignette = ctx.createRadialGradient(
@@ -379,13 +381,22 @@ export function renderJob(
     ctx.fillRect(0, 0, width, height)
     ctx.restore()
   }
+
+  // Signature — baked offscreen once, drawn in on top of everything.
+  if (signatureCanvas && elapsed > TIMELINE.sigStart) {
+    const fade = windowProgress(elapsed, TIMELINE.sigStart, TIMELINE.sigEnd)
+    if (fade > 0) {
+      ctx.save()
+      ctx.globalAlpha = fade
+      ctx.drawImage(signatureCanvas, 0, 0, width, height)
+      ctx.restore()
+    }
+  }
 }
 
 let grainTile: HTMLCanvasElement | null = null
 function grainSource(): HTMLCanvasElement {
   if (grainTile) return grainTile
-  // Value-noise tile: soft blotches, drawn upscaled (smoothing on) so the
-  // paper stays soft — never a checkerboard or TV-static.
   const size = 96
   const tile = document.createElement('canvas')
   tile.width = size

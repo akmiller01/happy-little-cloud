@@ -44,6 +44,9 @@ export function drawStroke(
   const bristle = opts.bristle ?? true
   const seed = opts.seed ?? 0
 
+  const avgW = points.reduce((acc, p) => acc + p.width, 0) / points.length
+  const avgA = points.reduce((acc, p) => acc + p.alpha, 0) / points.length
+
   ctx.save()
   ctx.strokeStyle = color
   ctx.lineCap = 'round'
@@ -51,43 +54,28 @@ export function drawStroke(
 
   for (let p = 0; p < Math.min(passes, PASSES.length); p++) {
     const pass = PASSES[p]
-    for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i]
-      const b = points[i + 1]
-      const midW = ((a.width + b.width) / 2) * pass.scale
-      const midA = ((a.alpha + b.alpha) / 2) * pass.alpha * fade
-      if (midW < 0.55) continue
-      ctx.globalAlpha = Math.min(1, midA)
-      ctx.lineWidth = midW
-      ctx.beginPath()
-      ctx.moveTo(a.x, a.y)
-      ctx.lineTo(b.x, b.y)
-      ctx.stroke()
-    }
+    ctx.globalAlpha = Math.min(1, avgA * pass.alpha * fade)
+    ctx.lineWidth = Math.max(0.55, avgW * pass.scale)
+    ctx.beginPath()
+    ctx.moveTo(points[0].x, points[0].y)
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
+    ctx.stroke()
   }
 
   if (bristle) {
-    for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i]
-      const b = points[i + 1]
-      const midW = (a.width + b.width) / 2
-      const midA = ((a.alpha + b.alpha) / 2) * fade
-      if (midW < 4.5) continue // too thin to be a dry brush; keep it smooth
+    ctx.globalAlpha = Math.min(1, avgA * 0.5 * fade)
+    ctx.lineWidth = Math.max(0.6, avgW * 0.14)
+    for (let k = 0; k < points.length - 1; k++) {
+      const a = points[k]
+      const b = points[k + 1]
+      const strandOff = (srand(seed + k * 13, k) - 0.5) * avgW * 1.1
       const ang = Math.atan2(b.y - a.y, b.x - a.x)
       const nx = -Math.sin(ang)
       const ny = Math.cos(ang)
-      const strandCount = Math.max(2, Math.min(6, Math.round(midW / 5)))
-      for (let k = 0; k < strandCount; k++) {
-        const off = (srand(seed + i * 13, k) - 0.5) * 1.5 * midW
-        const strandW = Math.max(0.6, midW * (0.09 + srand(seed, i * 7 + k) * 0.15))
-        const strandA = midA * (0.38 + srand(seed + k, i * 5) * 0.5)
-        ctx.globalAlpha = Math.min(1, strandA * 0.6)
-        ctx.lineWidth = strandW
-        ctx.beginPath()
-        ctx.moveTo(a.x + nx * off, a.y + ny * off)
-        ctx.lineTo(b.x + nx * off, b.y + ny * off)
-        ctx.stroke()
-      }
+      ctx.beginPath()
+      ctx.moveTo(a.x + nx * strandOff, a.y + ny * strandOff)
+      ctx.lineTo(b.x + nx * strandOff, b.y + ny * strandOff)
+      ctx.stroke()
     }
   }
 

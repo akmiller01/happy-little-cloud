@@ -30,43 +30,43 @@ export const PHASE_PALETTES: Record<Phase, SkyPalette> = {
   night: {
     top: '#070a1c', mid: '#131a30', horizon: '#232840',
     sun: '#f4ead2', shadow: '#161c30', cloud: '#c9d2e4',
-    hillFar: '#1b2136', hillNear: '#10141f', tree: '#0b0e1a',
+    hillFar: '#27304e', hillNear: '#12172a', tree: '#090c18',
     mist: '#9aa3c0', streak: '#3a4160',
   },
   dawn: {
     top: '#2a2749', mid: '#7a5578', horizon: '#ef9f5c',
     sun: '#ffc98a', shadow: '#2c2746', cloud: '#f4e3d0',
-    hillFar: '#382c48', hillNear: '#221b2f', tree: '#150f21',
+    hillFar: '#463a5c', hillNear: '#261d33', tree: '#170f24',
     mist: '#d9b7a9', streak: '#e8a884',
   },
   sunrise: {
     top: '#383d6b', mid: '#9a7fae', horizon: '#f0ae6a',
     sun: '#ffd9a0', shadow: '#312a4c', cloud: '#ffe6c6',
-    hillFar: '#413254', hillNear: '#241e2e', tree: '#181226',
+    hillFar: '#4c4468', hillNear: '#281f39', tree: '#191227',
     mist: '#d8bfb0', streak: '#f0b47a',
   },
   morning: {
     top: '#2e5fa0', mid: '#8fb3d4', horizon: '#e9e0b4',
     sun: '#fff3c4', shadow: '#2b3a5e', cloud: '#fff6e4',
-    hillFar: '#43547a', hillNear: '#25304a', tree: '#171e33',
+    hillFar: '#4e6285', hillNear: '#242f49', tree: '#161e31',
     mist: '#c4d3de', streak: '#f2e2a4',
   },
   midday: {
     top: '#1d5cc0', mid: '#5fa0db', horizon: '#d2e7f0',
     sun: '#fff9e0', shadow: '#233048', cloud: '#fbfdff',
-    hillFar: '#39506e', hillNear: '#1d283e', tree: '#121b2e',
+    hillFar: '#4a6787', hillNear: '#22304b', tree: '#121c30',
     mist: '#cbdcea', streak: '#e9e0c2',
   },
   dusk: {
     top: '#252245', mid: '#6e4a72', horizon: '#e58a52',
     sun: '#ffb26e', shadow: '#2b2342', cloud: '#f6ddc2',
-    hillFar: '#3b2944', hillNear: '#21182c', tree: '#150e1f',
+    hillFar: '#492f57', hillNear: '#241a30', tree: '#160e1f',
     mist: '#b39a8f', streak: '#e09a68',
   },
   sunset: {
     top: '#1c1c3a', mid: '#5b3a63', horizon: '#ef704d',
     sun: '#ffc57a', shadow: '#29203e', cloud: '#f4cdb2',
-    hillFar: '#312342', hillNear: '#1a1327', tree: '#120d1c',
+    hillFar: '#453352', hillNear: '#201730', tree: '#130e20',
     mist: '#b28d84', streak: '#ef9259',
   },
 }
@@ -126,7 +126,8 @@ export function hexToRgb(hex: string): [number, number, number] {
 }
 
 export function rgbString(r: number, g: number, b: number): string {
-  return `rgb(${r},${g},${b})`
+  const p = (n: number) => String(Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0'))
+  return `#${p(r)}${p(g)}${p(b)}`
 }
 
 export function phaseOf(now: Date, sunrise: Date, sunset: Date): { phase: Phase; f: number } {
@@ -183,7 +184,7 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
 
   // Clouds
   let isStratus = spreadC < 3
-  let isWispy = spreadC >= 8
+  const isWispy = spreadC >= 8
   const cloudCoverDriven = 2 + Math.round(cloudCover / 18)
   const lowBoost = (weather.cloudLow ?? 0) >= 22 ? 1 : 0
   const cloudCount = Math.max(isStratus ? 3 : 2, Math.min(8, cloudCoverDriven + lowBoost))
@@ -196,19 +197,14 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
   // Screen base position from physical height
   let baseHeight: number
   if (isStratus) baseHeight = 0.085
-  else if (isWispy) baseHeight = 0.55 + Math.min(0.12, spreadC * 0.012)
-  else baseHeight = 0.2 + Math.min(0.32, spreadC * 0.045)
-
-  const base = Math.min(1, Math.max(0.12, baseM / 5200))
-  if (!isStratus && !isWispy) baseHeight = 0.14 + (1 - base) * 0.36
+  else baseHeight = Math.min(0.42, 0.14 + (1 - Math.min(1, Math.max(0.12, baseM / 5200))) * 0.36)
 
   const stretch = 1 + Math.min(1, weather.windMph / 62) * 0.6
   const tempF = weather.temperatureF
   const warmCloud = tempF >= 78 ? '#fff4df' : tempF <= 34 ? '#e9eefb' : '#ffffff'
   const phaseTint = PHASE_CLOUD_TINT[phase]
   const cloudTint = lerpHex(lerpHex(phaseTint, warmCloud, 0.35), palette.cloud, 0.2)
-  const stormy = cloudCover >= 72
-  const shadowTint = mixGray(palette.shadow, stormy ? '#241f2e' : palette.hillNear, 0.22)
+  const shadowTint = lerpHex(palette.shadow, palette.cloud, 0.42)
 
   const mist = (spreadC <= 1.8 || weather.visibilityM < 4200)
     ? Math.min(0.85, (spreadC <= 1.8 ? 0.55 : 0.38) + (1.5 - Math.min(1.5, spreadC)) * 0.12)
