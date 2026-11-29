@@ -12,6 +12,7 @@ export interface RidgeSpec {
 
 export interface RegionHills {
   peaks: boolean
+  distant: RidgeSpec
   far: RidgeSpec
   near: RidgeSpec
   treeStyle: TreeStyle
@@ -57,38 +58,54 @@ export function regionForState(state: string): Region {
   return STATE_REGION[abbr] ?? 'highlands'
 }
 
+// Per-region color the distant layer is tinted toward when atmospheric haze mixes in.
+export const DISTANT_TINT: Record<Region, string> = {
+  coastal: '#e6d9b8',
+  desert: '#e0c193',
+  mountains: '#b9c6e2',
+  plains: '#b8cda0',
+  forest: '#93ba8c',
+  highlands: '#a8b7d4',
+}
+
 export const REGION_HILLS: Record<Region, RegionHills> = {
   coastal: {
+    distant: { baseFrac: 0.68, amp1: 12, amp2: 8,  w1Range: [0.004, 0.006],  w2Range: [0.010, 0.016] },
     peaks: false,
     far: { baseFrac: 0.70, amp1: 12, amp2: 8, w1Range: [0.004, 0.0065], w2Range: [0.011, 0.017] },
     near: { baseFrac: 0.79, amp1: 19, amp2: 11, w1Range: [0.004, 0.0065], w2Range: [0.011, 0.017] },
     treeStyle: 'cypress', treeCount: [8, 13], treeHeight: [30, 56],
   },
   desert: {
+    distant: { baseFrac: 0.70, amp1: 6,  amp2: 4,  w1Range: [0.003, 0.005],  w2Range: [0.008, 0.012] },
     peaks: false,
     far: { baseFrac: 0.71, amp1: 5, amp2: 4, w1Range: [0.003, 0.005], w2Range: [0.008, 0.012] },
     near: { baseFrac: 0.80, amp1: 8, amp2: 5, w1Range: [0.003, 0.005], w2Range: [0.008, 0.012] },
     treeStyle: 'shrub', treeCount: [5, 9], treeHeight: [8, 14],
   },
   mountains: {
+    distant: { baseFrac: 0.58, amp1: 120, amp2: 70,  w1Range: [0.009, 0.014],  w2Range: [0.020, 0.036] },
     peaks: true,
     far: { baseFrac: 0.64, amp1: 84, amp2: 50, w1Range: [0.010, 0.015], w2Range: [0.024, 0.040] },
     near: { baseFrac: 0.77, amp1: 96, amp2: 58, w1Range: [0.010, 0.015], w2Range: [0.024, 0.040] },
     treeStyle: 'pine', treeCount: [4, 8], treeHeight: [24, 44],
   },
   plains: {
+    distant: { baseFrac: 0.70, amp1: 20, amp2: 12, w1Range: [0.004, 0.006],  w2Range: [0.010, 0.016] },
     peaks: false,
     far: { baseFrac: 0.71, amp1: 13, amp2: 7, w1Range: [0.004, 0.0062], w2Range: [0.010, 0.016] },
     near: { baseFrac: 0.80, amp1: 18, amp2: 10, w1Range: [0.004, 0.0062], w2Range: [0.010, 0.016] },
     treeStyle: 'tuft', treeCount: [6, 11], treeHeight: [8, 14],
   },
   forest: {
+    distant: { baseFrac: 0.64, amp1: 42, amp2: 26, w1Range: [0.005, 0.008],  w2Range: [0.010, 0.017] },
     peaks: false,
     far: { baseFrac: 0.70, amp1: 23, amp2: 14, w1Range: [0.005, 0.008], w2Range: [0.010, 0.017] },
     near: { baseFrac: 0.79, amp1: 31, amp2: 18, w1Range: [0.005, 0.008], w2Range: [0.010, 0.017] },
     treeStyle: 'canopy', treeCount: [12, 19], treeHeight: [24, 44],
   },
   highlands: {
+    distant: { baseFrac: 0.65, amp1: 44, amp2: 28, w1Range: [0.005, 0.008],  w2Range: [0.010, 0.017] },
     peaks: false,
     far: { baseFrac: 0.70, amp1: 21, amp2: 13, w1Range: [0.005, 0.008], w2Range: [0.011, 0.017] },
     near: { baseFrac: 0.79, amp1: 29, amp2: 17, w1Range: [0.005, 0.008], w2Range: [0.011, 0.017] },

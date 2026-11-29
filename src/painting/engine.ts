@@ -1,7 +1,8 @@
 import { Rng } from '../rng'
 import type { SkyModel } from '../sky'
 import { TIMELINE, buildClouds, type Cloud, type Dims } from './clouds'
-import { REGION_HILLS, type Region, type RidgeSpec, type TreeStyle } from '../regions'
+import { REGION_HILLS, DISTANT_TINT, type Region, type RidgeSpec, type TreeStyle } from '../regions'
+import { lerpHex } from '../sky'
 import { drawStroke } from './brush'
 
 export interface RidgeProfile {
@@ -28,8 +29,10 @@ export interface Job {
   treeStyle: TreeStyle
   clouds: Cloud[]
   stars: { x: number; y: number; r: number; phase: number; speed: number; alpha: number }[]
+  distantHil: RidgeProfile
   farHil: RidgeProfile
   nearHil: RidgeProfile
+  distantTrees: { x: number; y: number; h: number }[]
   trees: TreeShape[]
   seed: number
 }
@@ -82,8 +85,19 @@ export function createJob(model: SkyModel, seed: number, region: Region, dims: D
   }
 
   const hills = REGION_HILLS[region]
+  const distantHil = ridgeProfile(rng, hills.distant, H * hills.distant.baseFrac, hills.peaks)
   const farHil = ridgeProfile(rng, hills.far, H * hills.far.baseFrac, hills.peaks)
   const nearHil = ridgeProfile(rng, hills.near, H * hills.near.baseFrac, hills.peaks)
+
+  // Forested silhouette spikes along the distant ridge crest
+  const distantTrees: Job['distantTrees'] = []
+  if (region === 'forest') {
+    const rich = rng.int(12, 16)
+    for (let i = 0; i < rich; i++) {
+      const x = W * rng.range(0.03, 0.97)
+      distantTrees.push({ x, y: hillY(distantHil, x), h: rng.range(9, 22) })
+    }
+  }
 
   const trees: Job['trees'] = []
   const treeCount = rng.int(hills.treeCount[0], hills.treeCount[1])
@@ -103,7 +117,7 @@ export function createJob(model: SkyModel, seed: number, region: Region, dims: D
     tallest.h = rng.range(62, 84)
   }
 
-  return { model, region, treeStyle: hills.treeStyle, clouds, stars, farHil, nearHil, trees, seed }
+  return { model, region, treeStyle: hills.treeStyle, clouds, stars, distantHil, farHil, nearHil, distantTrees, trees, seed }
 }
 
 function easeOutCubic(t: number): number {
@@ -222,19 +236,20 @@ function drawCloudBody(ctx: CanvasRenderingContext2D, cloud: Cloud, fade: number
   ctx.globalAlpha = 1
 
   // Soft shadow mass under the cloud — one wide, flat, feathered wash.
-  ellipseWash(ctx, cx, cy + h * 0.34, w * 0.64, h * 0.5 * k, shadowTint, 0.3 * alpha)
+  ellipseWash(ctx, cx, cy + h * 0.34, w * 0.64, h * 0.5 * k, shadowTint, 0.36 * alpha)
 
   // Main volume — three overlapping broad washes for a bumpy silhouette.
   ellipseWash(ctx, cx - w * 0.24, cy + h * 0.02, w * 0.4, h * 0.52 * k, tint, 0.5 * alpha)
   ellipseWash(ctx, cx + w * 0.22, cy + h * 0.04, w * 0.42, h * 0.5 * k, tint, 0.5 * alpha)
-  ellipseWash(ctx, cx, cy - h * 0.12, w * 0.46, h * 0.56 * k, tint, 0.62 * alpha)
+  ellipseWash(ctx, cx, cy - h * 0.12, w * 0.46, h * 0.56 * k, tint, 0.6 * alpha)
 
-  // Bright crest — a narrow soft wash along the top, catching light.
-  ellipseWash(ctx, cx - w * 0.04, cy - h * 0.34, w * 0.34, h * 0.3 * k, tint, 0.44 * alpha)
+  // Bright crest — warm-cream wash along the top, catching light.
+  const crest = lerpHex(tint, '#fff8ea', 0.58)
+  ellipseWash(ctx, cx - w * 0.04, cy - h * 0.36, w * 0.34, h * 0.3 * k, crest, 0.58 * alpha)
 
   // Tapered skirts at both ends — short narrow washes for the thin edge.
-  ellipseWash(ctx, cx - w * 0.48, cy + h * 0.08, w * 0.2, h * 0.26 * k, tint, 0.3 * alpha)
-  ellipseWash(ctx, cx + w * 0.48, cy + h * 0.08, w * 0.2, h * 0.26 * k, tint, 0.3 * alpha)
+  ellipseWash(ctx, cx - w * 0.48, cy + h * 0.08, w * 0.2, h * 0.26 * k, tint, 0.32 * alpha)
+  ellipseWash(ctx, cx + w * 0.48, cy + h * 0.08, w * 0.2, h * 0.26 * k, tint, 0.32 * alpha)
 
   ctx.restore()
 }
@@ -379,16 +394,108 @@ function drawTree(
   ctx.restore()
 }
 
+function drawSnowCaps(
+  ctx: CanvasRenderingContext2D,
+  job: Job,
+  width: number,
+  fade: number,
+): void {
+  const { distantHil, model } = job
+  // Walk the profile and find local peaks above a threshold
+  const pts: { x: number; y: number }[] = []
+  for (let x = -10; x <= width + 10; x += 6) {
+    pts.push({ x, y: hillY(distantHil, x) })
+  }
+  const threshold = distantHil.baseY - distantHil.amp1 * 0.32
+  const snowBase = lerpHex('#eef4ff', model.palette.horizon, 0.28)
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1]
+    const p1 = pts[i]
+    const p2 = pts[i + 1]
+    if (p1.y < p0.y && p1.y < p2.y && p1.y < threshold) {
+      const capW = Math.min(64, Math.max(20, distantHil.amp1 * 0.34))
+      const capH = Math.max(12, distantHil.amp1 * 0.24)
+      ctx.save()
+      ctx.globalAlpha = 0.78 * fade
+      ctx.fillStyle = snowBase
+      ctx.beginPath()
+      ctx.moveTo(p1.x, p1.y + 1)
+      ctx.lineTo(p1.x - capW * 0.5, p1.y + capH)
+      ctx.quadraticCurveTo(p1.x, p1.y + capH * 0.72, p1.x + capW * 0.5, p1.y + capH)
+      ctx.closePath()
+      ctx.fill()
+      ctx.restore()
+    }
+  }
+}
+
 function fillHills(
   ctx: CanvasRenderingContext2D,
   job: Job,
   width: number,
   height: number,
+  distantProgress: number,
   farProgress: number,
   nearProgress: number,
 ): void {
-  const { model } = job
+  const { model, region } = job
   const H = height
+
+  // --- Distant peaks/hills: painted first, sweeping left to right ---
+  if (distantProgress > 0) {
+    const p = distantProgress
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(-30, -30, width * p + 30, H + 60)
+    ctx.clip()
+
+    const haze = lerpHex(model.palette.horizon, DISTANT_TINT[region], 0.30)
+    const mountainBoost = region === 'mountains' ? 1 : 0
+    const dLight = lerpHex(haze, model.palette.hillFar, 0.28 + 0.1 * mountainBoost)
+    const dDark = lerpHex(haze, model.palette.hillFar, 0.5 + 0.14 * mountainBoost)
+    const dGrad = ctx.createLinearGradient(0, H * 0.42, 0, H)
+    dGrad.addColorStop(0, dLight)
+    dGrad.addColorStop(1, dDark)
+    ctx.globalAlpha = 0.82 + 0.18 * mountainBoost
+    ctx.fillStyle = dGrad
+    ctx.beginPath()
+    ctx.moveTo(-30, H + 30)
+    for (let x = -30; x <= width + 30; x += 10) ctx.lineTo(x, hillY(job.distantHil, x))
+    ctx.lineTo(width + 30, H + 30)
+    ctx.closePath()
+    ctx.fill()
+
+    if (region === 'mountains') drawSnowCaps(ctx, job, width, p)
+
+    // Forested distant ridge — dark pine spikes along the crest
+    if (job.distantTrees.length > 0) {
+      ctx.save()
+      ctx.globalAlpha = 0.78 * p
+      ctx.fillStyle = lerpHex(model.palette.hillFar, '#0e1a1a', 0.55)
+      for (const tr of job.distantTrees) {
+        const h2 = tr.h
+        ctx.beginPath()
+        ctx.moveTo(tr.x, tr.y - h2)
+        ctx.lineTo(tr.x - h2 * 0.34, tr.y)
+        ctx.lineTo(tr.x + h2 * 0.34, tr.y)
+        ctx.closePath()
+        ctx.fill()
+      }
+      ctx.restore()
+    }
+
+    const crest: { x: number; y: number; width: number; alpha: number }[] = []
+    for (let x = 0; x <= width; x += 10) {
+      crest.push({ x, y: hillY(job.distantHil, x), width: 2.2, alpha: 0.22 * p })
+    }
+    drawStroke(ctx, crest, model.palette.mist, { passes: 2, fade: p, seed: 37, bristle: false })
+    ctx.restore()
+
+    if (p < 1) {
+      const fx = Math.min(width, width * p)
+      ellipseWash(ctx, fx, hillY(job.distantHil, fx) - 2, 26, 13, dLight, 0.42 * p)
+    }
+  }
 
   // --- Far hill: painted first, sweeping left to right ---
   if (farProgress > 0) {
@@ -465,6 +572,17 @@ function fillHills(
       drawStroke(ctx, sweep, model.palette.hillNear, { passes: 2, fade: p, seed: 41 + s, bristle: false })
     }
 
+    // Foreground meadow bank — soft saturated ground plane at the base, warm-lit
+    const meadowGrad = ctx.createLinearGradient(0, H * 0.86, 0, H)
+    meadowGrad.addColorStop(0, lerpHex(model.palette.hillNear, '#4d7139', 0.38))
+    meadowGrad.addColorStop(0.5, lerpHex(model.palette.hillNear, '#35522b', 0.38))
+    meadowGrad.addColorStop(1, '#0a0d15')
+    ctx.save()
+    ctx.globalAlpha = 0.85 * p
+    ctx.fillStyle = meadowGrad
+    ctx.fillRect(-30, H * 0.9, width + 60, H * 0.1 + 30)
+    ctx.restore()
+
     // Trees, appearing as the sweep passes them.
     for (const tree of job.trees) {
       if (tree.kind === 'cabin') {
@@ -497,10 +615,17 @@ export function renderJob(
 
   ctx.clearRect(0, 0, width, height)
 
-  // Sky gradient
+  // Sky gradient — warm hot zone tucking up from the horizon, like the inspiration art
   const g = ctx.createLinearGradient(0, 0, 0, horizonY)
-  g.addColorStop(0, model.palette.top)
-  g.addColorStop(0.55, model.palette.mid)
+  if (!model.night) {
+    const hot = lerpHex(model.palette.horizon, model.palette.sun, 0.42)
+    g.addColorStop(0, model.palette.top)
+    g.addColorStop(0.44, model.palette.mid)
+    g.addColorStop(0.8, hot)
+  } else {
+    g.addColorStop(0, model.palette.top)
+    g.addColorStop(0.62, model.palette.mid)
+  }
   g.addColorStop(1, model.palette.horizon)
   ctx.fillStyle = g
   ctx.fillRect(0, 0, width, horizonY + 1)
@@ -613,6 +738,23 @@ export function renderJob(
     }
   }
 
+  // Warm bloom — broad, soft ambient light radiating from the sun/moon.
+  {
+    const br = model.night ? model.moonRadius : model.sunRadius
+    const bloomX = model.night ? model.moonX : model.sunX
+    const bloomY = model.night ? model.moonY : model.sunY
+    const bright = model.night ? 0.085 : 0.17 * model.sunBrightness
+    const bloom = ctx.createRadialGradient(bloomX, bloomY, 2, bloomX, bloomY, br * 14)
+    bloom.addColorStop(0, model.night ? `rgba(214,220,242,${bright})` : rgbaOf(model.palette.sun, bright))
+    bloom.addColorStop(0.42, model.night ? `rgba(178,188,228,${bright * 0.45})` : rgbaOf(model.palette.streak, bright * 0.5))
+    bloom.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.save()
+    ctx.globalCompositeOperation = model.night ? 'source-over' : 'screen'
+    ctx.fillStyle = bloom
+    ctx.fillRect(0, 0, width, height)
+    ctx.restore()
+  }
+
   // Clouds — painted wash with a soft shadow base.
   const drift = Math.sin(elapsed / 9000) * 3
   ctx.save()
@@ -626,16 +768,19 @@ export function renderJob(
   ctx.restore()
   ctx.globalAlpha = 1
 
-  // Hills — painted progressively, far ridge first then the near ridge.
+  // Hills — painted progressively, distant ridge then far then near.
   const hillSpan = TIMELINE.hillsEnd - TIMELINE.hillsStart
+  const distantProgress = easeOutCubic(
+    windowProgress(elapsed, TIMELINE.hillsStart, TIMELINE.hillsStart + hillSpan * 0.42),
+  )
   const farProgress = easeOutCubic(
-    windowProgress(elapsed, TIMELINE.hillsStart, TIMELINE.hillsStart + hillSpan * 0.62),
+    windowProgress(elapsed, TIMELINE.hillsStart + hillSpan * 0.16, TIMELINE.hillsStart + hillSpan * 0.68),
   )
   const nearProgress = easeOutCubic(
-    windowProgress(elapsed, TIMELINE.hillsStart + hillSpan * 0.22, TIMELINE.hillsEnd),
+    windowProgress(elapsed, TIMELINE.hillsStart + hillSpan * 0.28, TIMELINE.hillsEnd),
   )
-  if (farProgress > 0 || nearProgress > 0) {
-    fillHills(ctx, job, width, height, farProgress, nearProgress)
+  if (distantProgress > 0 || farProgress > 0 || nearProgress > 0) {
+    fillHills(ctx, job, width, height, distantProgress, farProgress, nearProgress)
   }
 
   // Mist band

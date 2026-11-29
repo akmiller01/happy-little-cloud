@@ -129,6 +129,38 @@ export function hexToRgb(hex: string): [number, number, number] {
   ]
 }
 
+// Lifts a hex color's saturation (keeping hue and mostly value).
+export function liftColor(hex: string, boost: number): string {
+  const [r, g, b] = hexToRgb(hex)
+  const mx = Math.max(r, g, b)
+  const mn = Math.min(r, g, b)
+  const d = mx - mn
+  if (d === 0) return hex
+  const l = (mx + mn) / 2
+  const s = d === 0 ? 0 : d / (255 - Math.abs(2 * l - 255))
+  let hue = 0
+  if (mx === r) hue = (((g - b) / d) % 6 + 6) % 6 * 60
+  else if (mx === g) hue = ((b - r) / d + 2) * 60
+  else hue = ((r - g) / d + 4) * 60
+  const nb = Math.min(1, s * boost)
+  const lb = l / 255
+  const c = (1 - Math.abs(2 * lb - 1)) * nb
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1))
+  const m = lb - c / 2
+  let rgb: [number, number, number]
+  if (hue < 60) rgb = [c, x, 0]
+  else if (hue < 120) rgb = [x, c, 0]
+  else if (hue < 180) rgb = [0, c, x]
+  else if (hue < 240) rgb = [0, x, c]
+  else if (hue < 300) rgb = [x, 0, c]
+  else rgb = [c, 0, x]
+  return rgbString(
+    Math.round((rgb[0] + m) * 255),
+    Math.round((rgb[1] + m) * 255),
+    Math.round((rgb[2] + m) * 255),
+  )
+}
+
 export function rgbString(r: number, g: number, b: number): string {
   const p = (n: number) => String(Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0'))
   return `#${p(r)}${p(g)}${p(b)}`
@@ -181,6 +213,13 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
   palette.mid = mixGray(palette.mid, grayTone, gray)
   palette.horizon = mixGray(palette.horizon, grayTone, gray * 0.8)
 
+  // Lift saturation of the sky colors — the inspiration art is saturated, not muted.
+  const boost = night ? 1.18 : 1.34
+  palette.top = liftColor(palette.top, boost)
+  palette.mid = liftColor(palette.mid, boost)
+  palette.horizon = liftColor(palette.horizon, boost)
+  palette.streak = liftColor(palette.streak, 1.3)
+
   // Sun path: east (left) at sunrise → west (right) at sunset along an arc.
   const arcHeight = 0.34
   const sunX = width * (0.12 + 0.76 * f)
@@ -208,6 +247,9 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
   let wisps = 0
   if (maxWisp >= 20) wisps = 1 + Math.round(maxWisp / 40)
   if (isWispy) wisps = Math.max(wisps, 2)
+  // More cirrus streaks in warm/night light — the inspiration art always carries wisps
+  if (!night && (phase === 'dawn' || phase === 'sunrise' || phase === 'dusk' || phase === 'sunset')) wisps = Math.max(wisps, 2)
+  if (night) wisps = Math.max(wisps, 1)
   if (precipitation !== 'none') wisps = 0
 
   // Screen base position from physical height
