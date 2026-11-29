@@ -3,7 +3,6 @@ import { geocodeZip, fetchWeather, ZipNotFoundError, type PlaceResult, type Curr
 import { buildSkyModel } from './sky'
 import { regionForState } from './regions'
 import { Painter, PAINTING_TIME } from './painting/painter'
-import { LOGICAL_W, LOGICAL_H } from './painting/clouds'
 import { downloadPainting, bakeSignature, type SignatureSpec } from './painting/signature'
 import { RAND_ZIPS } from './zipcodes'
 
@@ -94,7 +93,7 @@ async function run(zip: string, manual: boolean): Promise<void> {
   try {
     const place = await geocodeZip(zip)
     const weather = await fetchWeather(place)
-    const model = buildSkyModel(weather, LOGICAL_W, LOGICAL_H)
+    const model = buildSkyModel(weather, canvasDims().width, canvasDims().height)
     if (token !== runToken) return
 
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0
@@ -109,7 +108,7 @@ async function run(zip: string, manual: boolean): Promise<void> {
         if (token !== runToken) return
         try {
           const spec = buildSignatureSpec(place, weather)
-          const sigCanvas = await bakeSignature(spec)
+          const sigCanvas = await bakeSignature(spec, canvasDims().width, canvasDims().height)
           if (token !== runToken) return
           painter.setSignature(sigCanvas)
         } catch {
@@ -138,24 +137,24 @@ function pickRandomZip(): string {
   return RAND_ZIPS[Math.floor(Math.random() * RAND_ZIPS.length)]
 }
 
+function canvasDims(): { width: number; height: number } {
+  const canvas = document.getElementById('painting') as HTMLCanvasElement | null
+  const w = canvas?.clientWidth || window.innerWidth || 1280
+  const h = canvas?.clientHeight || window.innerHeight || 800
+  return { width: Math.round(w), height: Math.round(h) }
+}
+
 function signatureGeometry(): { bottomY: number; anchorRight: number; scale: number } {
   const canvas = document.getElementById('painting') as HTMLCanvasElement | null
   const dock = document.querySelector<HTMLElement>('.dock')
-  if (!canvas || !dock) return { bottomY: LOGICAL_H - 60, anchorRight: LOGICAL_W - 46, scale: 1 }
+  if (!canvas || !dock) return { bottomY: 740, anchorRight: 1234, scale: 1 }
   const cr = canvas.getBoundingClientRect()
   const dr = dock.getBoundingClientRect()
-  const cssScale = Math.max(cr.width / LOGICAL_W, cr.height / LOGICAL_H)
-  const offsetX = (cr.width - LOGICAL_W * cssScale) / 2
-  const offsetY = (cr.height - LOGICAL_H * cssScale) / 2
-  const logicalLeft = (0 - offsetX) / cssScale
-  const logicalRight = (cr.width - offsetX) / cssScale
-  const visibleWidth = Math.max(1, logicalRight - logicalLeft)
-  const scale = Math.max(0.45, Math.min(1, visibleWidth / 620))
+  const scale = Math.max(0.45, Math.min(1, cr.width / 620))
   const cssTop = dr.top - cr.top
-  const logicalDockTop = (cssTop - offsetY) / cssScale
   return {
-    bottomY: Math.max(320, logicalDockTop - 24),
-    anchorRight: Math.max(logicalLeft + 40, logicalRight - 40),
+    bottomY: Math.max(240, Math.min(cssTop - 24, cr.height - 40)),
+    anchorRight: cr.width - 40,
     scale,
   }
 }
@@ -202,7 +201,7 @@ downloadBtn.addEventListener('click', async () => {
   const filename = `happy-little-cloud-${currentRun.place.zip}-${filenameStamp(currentRun.weather.time)}.png`
   try {
     const spec = buildSignatureSpec(currentRun.place, currentRun.weather)
-    await downloadPainting(job, spec, filename)
+    await downloadPainting(job, spec, filename, canvasDims())
   } catch {
     setStatus('Could not save this painting — please try again.')
   }

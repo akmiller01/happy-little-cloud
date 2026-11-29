@@ -1,4 +1,4 @@
-import { LOGICAL_W, LOGICAL_H } from './clouds'
+import type { Dims } from './clouds'
 import type { Job } from './engine'
 import { renderJob } from './engine'
 
@@ -125,7 +125,7 @@ function drawSignatureShape(ctx: CanvasRenderingContext2D, width: number, height
   ctx.restore()
 }
 
-export async function bakeSignature(spec: SignatureSpec, width = LOGICAL_W, height = LOGICAL_H): Promise<HTMLCanvasElement> {
+export async function bakeSignature(spec: SignatureSpec, width: number, height: number): Promise<HTMLCanvasElement> {
   await document.fonts.load('700 48px Caveat')
   await document.fonts.ready
   const off = document.createElement('canvas')
@@ -136,17 +136,17 @@ export async function bakeSignature(spec: SignatureSpec, width = LOGICAL_W, heig
   return off
 }
 
-export async function downloadPainting(job: Job, spec: SignatureSpec, filename: string): Promise<void> {
+export async function downloadPainting(job: Job, spec: SignatureSpec, filename: string, dims: Dims): Promise<void> {
   const dpr = Math.min(2, window.devicePixelRatio || 1)
   const off = document.createElement('canvas')
-  off.width = Math.round(LOGICAL_W * dpr)
-  off.height = Math.round(LOGICAL_H * dpr)
+  off.width = Math.round(dims.width * dpr)
+  off.height = Math.round(dims.height * dpr)
   const octx = off.getContext('2d')
   if (!octx) return
   octx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  renderJob(octx, job, 999999, LOGICAL_W, LOGICAL_H)
-  const sig = await bakeSignature(spec, LOGICAL_W, LOGICAL_H)
-  octx.drawImage(sig, 0, 0, LOGICAL_W, LOGICAL_H)
+  renderJob(octx, job, 999999, dims.width, dims.height)
+  const sig = await bakeSignature(spec, dims.width, dims.height)
+  octx.drawImage(sig, 0, 0, dims.width, dims.height)
   const blob = await new Promise<Blob | null>((resolve) => off.toBlob(resolve, 'image/png'))
   if (!blob) return
   const url = URL.createObjectURL(blob)

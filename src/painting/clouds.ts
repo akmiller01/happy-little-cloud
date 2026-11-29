@@ -1,8 +1,10 @@
 import { Rng } from '../rng'
 import type { SkyModel } from '../sky'
 
-export const LOGICAL_W = 1280
-export const LOGICAL_H = 800
+export interface Dims {
+  width: number
+  height: number
+}
 
 export type CloudKind = 'puffy' | 'stratus' | 'wispy'
 
@@ -81,9 +83,9 @@ function emitCloudSlot(
   ]
 }
 
-export function buildClouds(model: SkyModel, rng: Rng): Cloud[] {
-  const W = LOGICAL_W
-  const H = LOGICAL_H
+export function buildClouds(model: SkyModel, rng: Rng, dims: Dims): Cloud[] {
+  const W = dims.width
+  const H = dims.height
   const horizonY = H * 0.72
   const kind: CloudKind = model.isStratus ? 'stratus' : 'puffy'
   const tint = model.cloudTint

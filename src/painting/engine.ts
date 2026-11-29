@@ -1,6 +1,6 @@
 import { Rng } from '../rng'
 import type { SkyModel } from '../sky'
-import { LOGICAL_W, LOGICAL_H, TIMELINE, buildClouds, type Cloud } from './clouds'
+import { TIMELINE, buildClouds, type Cloud, type Dims } from './clouds'
 import { REGION_HILLS, type Region, type RidgeSpec, type TreeStyle } from '../regions'
 import { drawStroke } from './brush'
 
@@ -60,13 +60,13 @@ function hillY(h: RidgeProfile, x: number): number {
   return h.baseY - (Math.sin(x * h.w1 + h.p1) * h.amp1 + Math.sin(x * h.w2 + h.p2) * h.amp2)
 }
 
-export function createJob(model: SkyModel, seed: number, region: Region): Job {
+export function createJob(model: SkyModel, seed: number, region: Region, dims: Dims): Job {
   const rng = new Rng(seed)
-  const W = LOGICAL_W
-  const H = LOGICAL_H
+  const W = dims.width
+  const H = dims.height
   const horizonY = H * 0.72
 
-  const clouds = buildClouds(model, rng)
+  const clouds = buildClouds(model, rng, dims)
 
   const stars: Job['stars'] = []
   for (let i = 0; i < model.starCount; i++) {

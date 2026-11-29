@@ -1,4 +1,4 @@
-import { LOGICAL_H, LOGICAL_W } from './clouds'
+import type { Dims } from './clouds'
 import { renderJob, createJob, type Job } from './engine'
 import type { SkyModel } from '../sky'
 import type { Region } from '../regions'
@@ -9,11 +9,13 @@ export class Painter {
   private readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
   private currentJob: Job | null = null
+  private jobMeta: { model: SkyModel; region: Region; seed: number } | null = null
   private raf = 0
   private startTime = 0
   private lastElapsed = 0
   private frozen = false
   private signatureCanvas: HTMLCanvasElement | null = null
+  private dims: Dims = { width: 1280, height: 800 }
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -25,17 +27,29 @@ export class Painter {
     document.addEventListener('visibilitychange', () => this.onVisibility())
   }
 
+  get dimsNow(): Dims {
+    return this.dims
+  }
+
   private resize(): void {
     const dpr = Math.min(2, window.devicePixelRatio || 1)
-    this.canvas.width = Math.round(LOGICAL_W * dpr)
-    this.canvas.height = Math.round(LOGICAL_H * dpr)
+    const cssW = this.canvas.clientWidth || window.innerWidth || 1280
+    const cssH = this.canvas.clientHeight || window.innerHeight || 800
+    this.canvas.width = Math.max(1, Math.round(cssW * dpr))
+    this.canvas.height = Math.max(1, Math.round(cssH * dpr))
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    this.dims = { width: cssW, height: cssH }
+    this.signatureCanvas = null
+    if (this.jobMeta) {
+      const { model, region, seed } = this.jobMeta
+      this.currentJob = createJob(model, seed, region, this.dims)
+    }
     this.render(this.lastElapsed)
   }
 
   private render(elapsed: number): void {
     if (!this.currentJob) return
-    renderJob(this.ctx, this.currentJob, elapsed, LOGICAL_W, LOGICAL_H, this.signatureCanvas)
+    renderJob(this.ctx, this.currentJob, elapsed, this.dims.width, this.dims.height, this.signatureCanvas)
   }
 
   setSignature(canvas: HTMLCanvasElement | null): void {
@@ -53,7 +67,8 @@ export class Painter {
 
   start(model: SkyModel, seed: number, region: Region): void {
     this.stop()
-    this.currentJob = createJob(model, seed, region)
+    this.jobMeta = { model, region, seed }
+    this.currentJob = createJob(model, seed, region, this.dims)
     this.lastElapsed = 0
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (reduced) {
