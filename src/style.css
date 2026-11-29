@@ -189,19 +189,20 @@ body {
 .zip-form {
   display: flex;
   align-items: stretch;
-  gap: 10px;
+  border: 1px solid rgba(255, 244, 224, 0.22);
+  background: rgba(255, 248, 234, 0.05);
+  border-radius: 9px;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+.zip-form:focus-within {
+  border-color: rgba(255, 244, 224, 0.5);
 }
 .zip-field {
   display: flex;
   align-items: center;
-  border: 1px solid rgba(255, 244, 224, 0.22);
-  background: rgba(255, 248, 234, 0.05);
-  border-radius: 9px;
   padding: 0 12px;
-  transition: border-color 0.15s ease;
-}
-.zip-field:focus-within {
-  border-color: rgba(255, 244, 224, 0.5);
+  flex: 1;
 }
 .zip-form input {
   background: transparent;
@@ -216,6 +217,16 @@ body {
   outline: none;
 }
 .zip-form input::placeholder { color: #8b8f9d; }
+.zip-form #btn-paint {
+  border-radius: 0;
+  border: none;
+  border-left: 1px solid rgba(0, 0, 0, 0.14);
+  padding: 11px 20px;
+  background: #eee6d6;
+}
+.zip-form #btn-paint:not(:disabled):hover {
+  background: #f7f2e6;
+}
 
 .error-note {
   margin: -2px auto 0;
