@@ -15,10 +15,10 @@ export interface SignatureSpec {
 const RED = '#cf3a32'
 
 function SCRIPT_FONT(scale: number): string {
-  return `700 ${Math.max(14, Math.round(48 * scale))}px Caveat, Fraunces, Georgia, serif`
+  return `700 ${Math.max(14, Math.round(48 * scale))}px Caveat`
 }
 function SCRIPT_FONT_SMALL(scale: number): string {
-  return `600 ${Math.max(9, Math.round(22 * scale))}px Caveat, Fraunces, Georgia, serif`
+  return `600 ${Math.max(9, Math.round(22 * scale))}px Caveat`
 }
 
 function hashJitter(text: string): [number, number] {
@@ -126,6 +126,7 @@ function drawSignatureShape(ctx: CanvasRenderingContext2D, width: number, height
 }
 
 export async function bakeSignature(spec: SignatureSpec, width = LOGICAL_W, height = LOGICAL_H): Promise<HTMLCanvasElement> {
+  await document.fonts.load('700 48px Caveat')
   await document.fonts.ready
   const off = document.createElement('canvas')
   off.width = width
