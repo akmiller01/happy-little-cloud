@@ -99,6 +99,8 @@ async function run(zip: string, manual: boolean): Promise<void> {
 
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0
     painter.start(model, seed, regionForState(place.state))
+    const job = painter.job
+    ;(window as { __HLC_CABIN?: boolean }).__HLC_CABIN = !!job?.trees?.some((tr) => tr.kind === 'cabin')
     currentRun = { place, weather }
     updateUrl(place.zip)
     updateReadouts(place, weather, paintLabel)

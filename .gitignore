@@ -2,3 +2,6 @@ context/
 node_modules/
 dist/
 *.log
+renditions/
+painted/
+scripts/prompts/
