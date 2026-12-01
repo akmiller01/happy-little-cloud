@@ -7,3 +7,4 @@ painted/
 scripts/prompts/
 __pycache__/
 *.py[cod]
+backups/

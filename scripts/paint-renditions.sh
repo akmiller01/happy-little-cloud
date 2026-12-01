@@ -27,6 +27,11 @@ night_moon_line() {
 }
 
 shopt -s nullglob
+DRY_RUN=0
+if [ "${1:-}" = "--dry" ]; then
+  DRY_RUN=1
+fi
+
 for img in "$PAINT_DIR"/*/*.png; do
   rel="${img#$PAINT_DIR/}"
   region="${rel%%/*}"
@@ -38,20 +43,24 @@ for img in "$PAINT_DIR"/*/*.png; do
   if [ "$cabin" = "cabin" ]; then cabin_flag="cabin"; else cabin_flag=""; fi
   stem="${base%-$cabin}"
   time="${stem%%-*}"
-  friendly="$time"
   rest="${stem#"$time-"}"
   cond="${rest%%-*}"
+  rest2="${rest#"$cond-"}"
+  temp="${rest2%%-*}"
+  rest3="${rest2#"$temp-"}"
+  cover="${rest3%%-*}"
+  seed="${rest3#*-seed}"
+
+  case "$time" in
+    night) friendly="night" ;;
+    golden) friendly="sunset" ;;
+    day) friendly="midday" ;;
+    *) friendly="$time" ;;
+  esac
 
   moon_phase=""
   if [ "$time" = "night" ]; then
-    rest_segs=$(echo "$rest" | tr '-' ' ')
-    n_segs=$(echo "$rest_segs" | wc -w)
-    if [ "$n_segs" -ge 3 ]; then
-      pct=$(echo "$rest_segs" | awk '{print $NF}')
-      moon_phase="0.${pct}"
-    else
-      moon_phase="0.42"
-    fi
+    moon_phase="0.5"
   fi
 
   template="$PROMPTS/${region}.txt"
@@ -90,5 +99,6 @@ for img in "$PAINT_DIR"/*/*.png; do
   out="$out_dir/${stem}-painted.png"
   if [ -f "$out" ]; then echo "skip $rel (already done)"; continue; fi
   echo "=== $rel"
+  if [ "$DRY_RUN" = "1" ]; then echo "$prompt"; continue; fi
   "$SD_SH" -d 1 -s 15 --fast "$img" "$prompt" "$out"
 done

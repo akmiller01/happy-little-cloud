@@ -1,96 +1,55 @@
 import { chromium } from 'playwright-core';
-import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { writeFileSync, mkdirSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  permutations,
+  seedFor,
+  buildBinWeather,
+  renderFileName,
+  STATE_PER_REGION,
+  SEED_INDEX_COUNT,
+} from '../src/bins.ts';
 
-const REPO = '/home/alex/git/happy-little-cloud';
-const OUT_DIR = REPO + '/renditions';
-const LIMIT = Number(process.env.JOBS || 400);
+const REPO = new URL('..', import.meta.url).pathname;
+const OUT_DIR = join(REPO, 'renditions');
+const MANIFEST = join(OUT_DIR, 'manifest.json');
+const LIMIT = Number(process.env.LIMIT || 0) || Infinity;
 const CONCURRENCY = Number(process.env.CONCURRENCY || 4);
-
-const TIMES = [
-  { key: 'dawn',    time: '2026-11-29T07:10', sunrise: '2026-11-29T07:20', sunset: '2026-11-29T17:05' },
-  { key: 'morning', time: '2026-11-29T09:00', sunrise: '2026-11-29T07:20', sunset: '2026-11-29T17:05' },
-  { key: 'midday',  time: '2026-11-29T12:30', sunrise: '2026-11-29T07:20', sunset: '2026-11-29T17:05' },
-  { key: 'sunset',  time: '2026-11-29T16:40', sunrise: '2026-11-29T07:20', sunset: '2026-11-29T17:05' },
-  { key: 'night',   time: '2026-11-29T22:30', sunrise: '2026-11-29T07:20', sunset: '2026-11-29T17:05' },
-];
-
-const CONDITIONS = [
-  { key: 'clear',    cloudCover: 15, dewSpread: 11, vis: 19000, code: 1,  rain: 0,    snowfall: 0,    precip: 0,    wind: 9 },
-  { key: 'overcast', cloudCover: 85, dewSpread: 4,  vis: 9000,  code: 3,  rain: 0,    snowfall: 0,    precip: 0,    wind: 16 },
-  { key: 'fog',      cloudCover: 95, dewSpread: 2,  vis: 2200,  code: 45, rain: 0,    snowfall: 0,    precip: 0,    wind: 5 },
-  { key: 'rain',     cloudCover: 90, dewSpread: 6,  vis: 4500,  code: 63, rain: 0.22, snowfall: 0,    precip: 0.22, wind: 20 },
-  { key: 'snow',     cloudCover: 82, dewSpread: 5,  vis: 3400,  code: 75, rain: 0,    snowfall: 0.14, precip: 0.22, wind: 14 },
-];
-
-const ZIPs = {
-  coastal:    [ { zip: '94110', city: 'San Francisco', state: 'California' },
-                { zip: '33101', city: 'Miami', state: 'Florida' },
-                { zip: '20737', city: 'Riverdale', state: 'Maryland' } ],
-  desert:     [ { zip: '85001', city: 'Phoenix', state: 'Arizona' },
-                { zip: '89101', city: 'Las Vegas', state: 'Nevada' },
-                { zip: '85201', city: 'Tucson', state: 'Arizona' } ],
-  mountains:  [ { zip: '98109', city: 'Seattle', state: 'Washington' },
-                { zip: '97210', city: 'Portland', state: 'Oregon' },
-                { zip: '80202', city: 'Denver', state: 'Colorado' },
-                { zip: '28804', city: 'Grand Junction', state: 'Colorado' } ],
-  plains:     [ { zip: '60601', city: 'Chicago', state: 'Illinois' },
-                { zip: '75201', city: 'Dallas', state: 'Texas' },
-                { zip: '55401', city: 'Minneapolis', state: 'Minnesota' },
-                { zip: '58102', city: 'Fargo', state: 'North Dakota' } ],
-  forest:     [ { zip: '10001', city: 'New York', state: 'New York' },
-                { zip: '19101', city: 'Philadelphia', state: 'Pennsylvania' },
-                { zip: '02108', city: 'Boston', state: 'Massachusetts' } ],
-  highlands:  [ { zip: '37203', city: 'Nashville', state: 'Tennessee' },
-                { zip: '40202', city: 'Lexington', state: 'Kentucky' },
-                { zip: '28015', city: 'Asheville', state: 'North Carolina' } ],
-};
-
-const REGION_NAMES = ['coastal', 'desert', 'mountains', 'plains', 'forest', 'highlands'];
-
-const NIGHT_PHASES = [0.05, 0.25, 0.50, 0.75, 0.92];
-const regionNightCount = Object.fromEntries(REGION_NAMES.map((r) => [r, 0]));
-
-function build(i) {
-  // region-first enumeration: j = i within region, guarantees distinct (time, cond, zip) filenames
-  const region = REGION_NAMES[Math.floor(i / 67)];
-  const j = i % 67;
-  const cityIndex = j % ZIPs[region].length;
-  const timeIdx = j % 5;
-  const condIdx = Math.floor(j / 5) % 5;
-  const place = ZIPs[region][cityIndex];
-  const timeKey = TIMES[timeIdx].key;
-  let phase = null;
-  if (timeKey === 'night') {
-    phase = NIGHT_PHASES[regionNightCount[region] % NIGHT_PHASES.length];
-    regionNightCount[region] += 1;
-  }
-  return {
-    region, timeKey, time: TIMES[timeIdx],
-    condKey: CONDITIONS[condIdx].key, cond: CONDITIONS[condIdx], place,
-    temperature: 40 + (i % 19),
-    phase,
-  };
-}
+const CAPTURE_TIMEOUT_MS = 10000;
 
 const INIT_SCRIPT = `
   (function () {
     const sc = new URLSearchParams(window.location.search).get('sc');
     if (!sc) return;
     const s = JSON.parse(decodeURIComponent(sc));
-    const { city, state, time, sunrise, sunset, temp, cond, phase } = s;
+    const { city, state, weather } = s;
+    const w = weather;
     const current = {
-      time, temperature_2m: temp, relative_humidity_2m: 62,
-      dew_point_2m: Math.max(0, temp - cond.dewSpread),
-      cloud_cover: cond.cloudCover, cloud_cover_low: Math.max(15, cond.cloudCover - 10),
-      cloud_cover_mid: null, cloud_cover_high: cond.cloudCover >= 70 ? 15 : 30,
-      wind_speed_10m: cond.wind, wind_direction_10m: 215, weather_code: cond.code,
-      is_day: 1, precipitation: cond.precip, rain: cond.rain, snowfall: cond.snowfall,
-      visibility: cond.vis,
+      time: w.time,
+      temperature_2m: w.temperatureF,
+      relative_humidity_2m: w.humidity,
+      dew_point_2m: w.dewPointF,
+      cloud_cover: w.cloudCover,
+      cloud_cover_low: w.cloudLow,
+      cloud_cover_mid: w.cloudMid,
+      cloud_cover_high: w.cloudHigh,
+      wind_speed_10m: w.windMph,
+      wind_direction_10m: w.windDeg,
+      weather_code: w.weatherCode,
+      is_day: w.isDay ? 1 : 0,
+      precipitation: w.precipitationIn,
+      rain: w.rainIn,
+      snowfall: w.snowfallIn,
+      visibility: w.visibilityM,
     };
     const body = {
       current,
-      daily: { time: [current.time.slice(0, 10)], sunrise: [sunrise], sunset: [sunset], moon_phase: [phase ?? 0.42] },
+      daily: {
+        time: [w.time.slice(0, 10)],
+        sunrise: [w.sunrise],
+        sunset: [w.sunset],
+        moon_phase: [w.moonPhase],
+      },
     };
     window.fetch = async (input) => {
       const u = typeof input === 'string' ? input : input.url;
@@ -108,6 +67,127 @@ const INIT_SCRIPT = `
   })();
 `;
 
+function fileNameFor(spec, seed, cabin) {
+  return renderFileName(spec, seed, cabin);
+}
+
+function parseFileName(name) {
+  const m = name.match(/^(night|golden|day)-(clear|fog|rain|snow)-(cold|warm)-(light|mid|heavy)-seed(\d+)-(cabin|nocabin)\.png$/);
+  if (!m) return null;
+  return {
+    timeBin: m[1],
+    weather: m[2],
+    tempBin: m[3],
+    coverBin: m[4],
+    seed: parseInt(m[5], 10),
+    cabin: m[6] === 'cabin',
+  };
+}
+
+function scanExisting() {
+  const found = [];
+  for (const entry of readdirSync(OUT_DIR, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const region = entry.name;
+    for (const file of readdirSync(join(OUT_DIR, region))) {
+      if (!file.endsWith('.png')) continue;
+      const parsed = parseFileName(file);
+      if (!parsed) continue;
+      const spec = { region, timeBin: parsed.timeBin, weather: parsed.weather, tempBin: parsed.tempBin, coverBin: parsed.coverBin };
+      const weather = buildBinWeather(spec);
+      const seedIndex = (Number(parsed.seed) - 1_000_000) % SEED_INDEX_COUNT;
+      // seed = 1_000_000 + specIndex * 2 + seedIndex -> specIndex is not stored in filename,
+      // so manifest leaves it out; image is keyed by filename/seed instead.
+      found.push({
+        image: `${region}/${file}`,
+        seed: parsed.seed,
+        seedIndex,
+        cabin: parsed.cabin,
+        region,
+        timeBin: parsed.timeBin,
+        weather: parsed.weather,
+        tempBin: parsed.tempBin,
+        coverBin: parsed.coverBin,
+        moonPhase: 0.5,
+        weatherConditions: weather,
+      });
+    }
+  }
+  return found;
+}
+
+function writeManifest() {
+  const images = scanExisting().sort((a, b) => a.image.localeCompare(b.image));
+  const payload = {
+    version: 1,
+    generatedAt: new Date().toISOString(),
+    bins: {
+      regions: 6,
+      timeBins: ['night', 'golden', 'day'],
+      weatherBins: ['clear', 'fog', 'rain', 'snow'],
+      tempBins: ['cold', 'warm'],
+      coverBins: ['light', 'mid', 'heavy'],
+      moonPhase: 'full',
+      seedsPerPermutation: SEED_INDEX_COUNT,
+      permutations: permutations().length,
+      imagesPerPermutation: SEED_INDEX_COUNT,
+      totalImages: permutations().length * SEED_INDEX_COUNT,
+    },
+    images,
+  };
+  writeFileSync(MANIFEST, JSON.stringify(payload, null, 2));
+  return images.length;
+}
+
+function jobs() {
+  const perms = permutations();
+  const list = [];
+  for (const { index, spec } of perms) {
+    for (let seedIndex = 0; seedIndex < SEED_INDEX_COUNT; seedIndex++) {
+      list.push({ permutationIndex: index, spec, seedIndex, seed: seedFor(index, seedIndex) });
+    }
+  }
+  return list;
+}
+
+const FILTERS = {
+  region: process.env.REGION || null,
+  timeBin: process.env.TIME_BIN || null,
+  weather: process.env.WEATHER || null,
+  tempBin: process.env.TEMP_BIN || null,
+  coverBin: process.env.COVER_BIN || null,
+};
+
+function passesFilters(spec) {
+  for (const [key, value] of Object.entries(FILTERS)) {
+    if (value && spec[key] !== value) return false;
+  }
+  return true;
+}
+
+function pendingJobs() {
+  // cabin is RNG, so either cabin/nocabin variant of the same seed counts as done
+  const pending = jobs().filter((job) => {
+    if (!passesFilters(job.spec)) return false;
+    const regionDir = join(OUT_DIR, job.spec.region);
+    for (const cabin of [true, false]) {
+      if (existsSync(join(regionDir, fileNameFor(job.spec, job.seed, cabin)))) return false;
+    }
+    return true;
+  });
+  return pending.slice(0, LIMIT);
+}
+
+function scPayload(spec, seed) {
+  const weather = buildBinWeather(spec);
+  return {
+    city: 'Nowhere',
+    state: STATE_PER_REGION[spec.region],
+    region: spec.region,
+    weather,
+  };
+}
+
 async function launchBrowser() {
   return await chromium.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: true, args: ['--no-sandbox'] });
 }
@@ -122,75 +202,57 @@ async function freshPages(browser) {
   return pages;
 }
 
-function filenameFor(sc) {
-  const prefix = `${sc.timeKey}-${sc.condKey}-${sc.place.zip}`;
-  if (sc.phase == null) return `${prefix}-`;
-  const pct = String(Math.round(sc.phase * 100)).padStart(2, '0');
-  return `${prefix}-${pct}-`;
-}
-
-async function captureOne(page, scenario) {
-  const scenarioEncoded = encodeURIComponent(JSON.stringify({
-    city: scenario.place.city, state: scenario.place.state,
-    time: scenario.time.time, sunrise: scenario.time.sunrise, sunset: scenario.time.sunset,
-    temp: scenario.temperature,
-    cond: scenario.cond,
-    phase: scenario.phase,
-  }));
-  const url = `http://127.0.0.1:4173/?z=${scenario.place.zip}&sc=${scenarioEncoded}`;
+async function captureOne(page, job) {
+  const sc = encodeURIComponent(JSON.stringify(scPayload(job.spec, job.seed)));
+  const url = `http://127.0.0.1:4173/?z=00000&sc=${sc}&seed=${job.seed}`;
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(8600);
   const cabin = await page.evaluate(() => !!(window.__HLC_CABIN));
   const dataUrl = await page.evaluate(() => document.getElementById('painting')?.toDataURL('image/png'));
   if (!dataUrl) throw new Error('canvas missing');
-  const outDir = join(OUT_DIR, scenario.region);
+  const outDir = join(OUT_DIR, job.spec.region);
   mkdirSync(outDir, { recursive: true });
-  const outPath = join(outDir, `${filenameFor(scenario)}${cabin ? 'cabin' : 'nocabin'}.png`);
+  const name = fileNameFor(job.spec, job.seed, cabin);
+  const outPath = join(outDir, name);
   writeFileSync(outPath, Buffer.from(dataUrl.split(',')[1], 'base64'));
-  return { outPath, cabin };
+  return { outPath, cabin, name };
 }
 
 async function main() {
-  const total = Math.min(LIMIT, 400);
-  const scenarios = Array.from({ length: total }, (_, i) => build(i));
-  // resume support: skip files that already exist
-  const pending = scenarios.filter((sc) => {
-    const outDir = join(OUT_DIR, sc.region);
-    const cabinName = filenameFor(sc) + 'cabin.png';
-    const nocabinName = filenameFor(sc) + 'nocabin.png';
-    return !existsSync(join(outDir, cabinName)) && !existsSync(join(outDir, nocabinName));
-  });
-  console.log(`pending: ${pending.length} (total requested: ${total}, already done: ${total - pending.length})`);
+  const allJobs = pendingJobs();
+  const total = jobs().length;
+  console.log(`filters: ${JSON.stringify(FILTERS)}`)
+  console.log(`total per-seed captures: ${total}, pending: ${allJobs.length}`);
 
   let browser = await launchBrowser();
   let pages = await freshPages(browser);
 
   const failures = [];
-  const queue = [...pending];
+  const queue = [...allJobs];
   const workers = Array.from({ length: CONCURRENCY }, async (_, w) => {
     for (;;) {
-      const sc = queue.shift();
-      if (!sc) return;
+      const job = queue.shift();
+      if (!job) return;
       try {
-        await captureOne(pages[w], sc);
+        await captureOne(pages[w], job);
       } catch (err) {
-        failures.push({ sc, err: String(err) });
-        // browser may have died — relaunch
+        failures.push({ job, err: String(err) });
         try { await browser.close(); } catch {}
         browser = await launchBrowser();
         for (const p of pages) { try { await p.close(); } catch {} }
         pages = await freshPages(browser);
-        queue.unshift(sc); // retry this item with a fresh worker page
+        queue.unshift(job);
       }
-      const done = pending.length - queue.length;
-      if (done % 25 === 0 && done > 0) console.log(`[${done}/${pending.length}] failed=${failures.length}`);
+      const done = allJobs.length - queue.length;
+      if (done % 25 === 0 && done > 0) console.log(`[${done}/${allJobs.length}] failed=${failures.length}`);
     }
   });
 
   await Promise.all(workers);
-  console.log(`done: ok=${pending.length - failures.length} failed=${failures.length}`);
+  const images = writeManifest();
+  console.log(`done: ok=${allJobs.length - failures.length} failed=${failures.length} manifest=${images} images`);
   for (const f of failures) {
-    console.log(`FAILED: ${f.sc.region} ${f.sc.timeKey} ${f.sc.condKey} ${f.sc.place.zip} — ${f.err}`);
+    console.log(`FAILED: ${f.job.spec.region} ${f.job.spec.timeBin} ${f.job.spec.weather} ${f.job.spec.tempBin} ${f.job.spec.coverBin} seed${f.job.seed} — ${f.err}`);
   }
   try { await browser.close(); } catch {}
 }

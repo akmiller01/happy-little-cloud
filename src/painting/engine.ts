@@ -135,7 +135,7 @@ function hash01(n: number): number {
   return s - Math.floor(s)
 }
 
-function drawPrecipitation(
+export function drawPrecipitation(
   ctx: CanvasRenderingContext2D,
   job: Job,
   width: number,
