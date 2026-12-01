@@ -48,6 +48,9 @@ const ZIPs = {
 
 const REGION_NAMES = ['coastal', 'desert', 'mountains', 'plains', 'forest', 'highlands'];
 
+const NIGHT_PHASES = [0.05, 0.25, 0.50, 0.75, 0.92];
+const regionNightCount = Object.fromEntries(REGION_NAMES.map((r) => [r, 0]));
+
 function build(i) {
   // region-first enumeration: j = i within region, guarantees distinct (time, cond, zip) filenames
   const region = REGION_NAMES[Math.floor(i / 67)];
@@ -56,10 +59,17 @@ function build(i) {
   const timeIdx = j % 5;
   const condIdx = Math.floor(j / 5) % 5;
   const place = ZIPs[region][cityIndex];
+  const timeKey = TIMES[timeIdx].key;
+  let phase = null;
+  if (timeKey === 'night') {
+    phase = NIGHT_PHASES[regionNightCount[region] % NIGHT_PHASES.length];
+    regionNightCount[region] += 1;
+  }
   return {
-    region, timeKey: TIMES[timeIdx].key, time: TIMES[timeIdx],
+    region, timeKey, time: TIMES[timeIdx],
     condKey: CONDITIONS[condIdx].key, cond: CONDITIONS[condIdx], place,
     temperature: 40 + (i % 19),
+    phase,
   };
 }
 
@@ -68,7 +78,7 @@ const INIT_SCRIPT = `
     const sc = new URLSearchParams(window.location.search).get('sc');
     if (!sc) return;
     const s = JSON.parse(decodeURIComponent(sc));
-    const { city, state, time, sunrise, sunset, temp, cond } = s;
+    const { city, state, time, sunrise, sunset, temp, cond, phase } = s;
     const current = {
       time, temperature_2m: temp, relative_humidity_2m: 62,
       dew_point_2m: Math.max(0, temp - cond.dewSpread),
@@ -80,7 +90,7 @@ const INIT_SCRIPT = `
     };
     const body = {
       current,
-      daily: { time: [current.time.slice(0, 10)], sunrise: [sunrise], sunset: [sunset], moon_phase: [0.42] },
+      daily: { time: [current.time.slice(0, 10)], sunrise: [sunrise], sunset: [sunset], moon_phase: [phase ?? 0.42] },
     };
     window.fetch = async (input) => {
       const u = typeof input === 'string' ? input : input.url;
@@ -113,7 +123,10 @@ async function freshPages(browser) {
 }
 
 function filenameFor(sc) {
-  return `${sc.timeKey}-${sc.condKey}-${sc.place.zip}-`;
+  const prefix = `${sc.timeKey}-${sc.condKey}-${sc.place.zip}`;
+  if (sc.phase == null) return `${prefix}-`;
+  const pct = String(Math.round(sc.phase * 100)).padStart(2, '0');
+  return `${prefix}-${pct}-`;
 }
 
 async function captureOne(page, scenario) {
@@ -122,6 +135,7 @@ async function captureOne(page, scenario) {
     time: scenario.time.time, sunrise: scenario.time.sunrise, sunset: scenario.time.sunset,
     temp: scenario.temperature,
     cond: scenario.cond,
+    phase: scenario.phase,
   }));
   const url = `http://127.0.0.1:4173/?z=${scenario.place.zip}&sc=${scenarioEncoded}`;
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });

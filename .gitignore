@@ -5,3 +5,7 @@ dist/
 renditions/
 painted/
 scripts/prompts/
+training/.venv/
+training/out/
+__pycache__/
+*.py[cod]

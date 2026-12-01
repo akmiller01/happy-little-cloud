@@ -7,6 +7,25 @@ OUT_DIR="$REPO/painted"
 SD_SH="$REPO/../stable-diffusion.cpp/qwen-edit.sh"
 PROMPTS="$REPO/scripts/prompts"
 
+night_moon_line() {
+  local phase="$1"
+  local ill side
+  ill=$(awk -v p="$phase" 'BEGIN { printf "%.4f", (1 - cos(6.283185307179586 * p)) / 2 }')
+  side=$(awk -v p="$phase" 'BEGIN { print (p < 0.5) ? "waxing" : "waning" }')
+  local shape
+  shape=$(awk -v ill="$ill" -v side="$side" '
+    BEGIN {
+      lit = (side == "waxing") ? "right" : "left"
+      dark = (side == "waxing") ? "left" : "right"
+      if (ill >= 0.85)       { print "the moon is a complete, fully-lit disc — the whole silhouette is lit, never cut in half, never made thin or dim" }
+      else if (ill >= 0.6)   { print "the moon is mostly lit — a large lit disc with only a thin dark crescent at its "dark" edge (never a half, never a thin crescent)" }
+      else if (ill >= 0.4)   { print "the moon is exactly half-lit — the "dark" half is dark, the "lit" half is bright, with a straight vertical terminator (never a full disc, never a thin crescent, never crooked)" }
+      else if (ill >= 0.1)   { print "the moon is a thin crescent — a thin bright sliver on the "lit" side, the rest is dark (never a disc, never faint or fragmentary)" }
+      else                   { print "the moon is a very thin sliver — a hairline crescent sliver on the "lit" side (never a disc of any width)" }
+    }')
+  echo "The scene is night: $shape. Preserve it exactly as drawn — same disc or crescent, same lit side, same size and position; never flip the lit side, never replace it with stars or a generic glow."
+}
+
 shopt -s nullglob
 for img in "$PAINT_DIR"/*/*.png; do
   rel="${img#$PAINT_DIR/}"
@@ -20,6 +39,20 @@ for img in "$PAINT_DIR"/*/*.png; do
   stem="${base%-$cabin}"
   time="${stem%%-*}"
   friendly="$time"
+  rest="${stem#"$time-"}"
+  cond="${rest%%-*}"
+
+  moon_phase=""
+  if [ "$time" = "night" ]; then
+    rest_segs=$(echo "$rest" | tr '-' ' ')
+    n_segs=$(echo "$rest_segs" | wc -w)
+    if [ "$n_segs" -ge 3 ]; then
+      pct=$(echo "$rest_segs" | awk '{print $NF}')
+      moon_phase="0.${pct}"
+    else
+      moon_phase="0.42"
+    fi
+  fi
 
   template="$PROMPTS/${region}.txt"
   if [[ ! -f "$template" ]]; then echo "skip $rel — no prompt for $region"; continue; fi
@@ -34,7 +67,20 @@ for img in "$PAINT_DIR"/*/*.png; do
   fi
   base_prompt="${base_prompt//STREAM_LINE/$stream_line}"
 
+  cond_line=""
+  if [ "$cond" = "rain" ]; then
+    cond_line="It is raining: the fine slanting rain streaks must stay visible across the sky and the foreground, painted as the same thin diagonal strokes — never smeared, cleared or wiped away."
+  elif [ "$cond" = "snow" ]; then
+    cond_line="Snow is falling: soft, uneven individual flakes must stay visible across the whole scene, painted as light dabs of thick paint — never wiped clear, never painted as a uniform white wash."
+  fi
+
   prompt="This is a ${region} scene at ${friendly}. ${region_prompt} ${base_prompt}"
+  if [ -n "$cond_line" ]; then
+    prompt="${prompt} ${cond_line}"
+  fi
+  if [ -n "$moon_phase" ]; then
+    prompt="${prompt} $(night_moon_line "$moon_phase")"
+  fi
   if [ -n "$cabin_flag" ]; then
     prompt="${prompt} $(cat "$PROMPTS/cabin.txt")"
   fi
