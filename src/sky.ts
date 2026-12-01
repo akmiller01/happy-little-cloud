@@ -215,11 +215,11 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
   palette.horizon = mixGray(palette.horizon, grayTone, gray * 0.8)
 
   // Lift saturation of the sky colors — the inspiration art is saturated, not muted.
-  const boost = night ? 1.18 : 1.34
+  const boost = night ? 1.34 : 1.66
   palette.top = liftColor(palette.top, boost)
   palette.mid = liftColor(palette.mid, boost)
   palette.horizon = liftColor(palette.horizon, boost)
-  palette.streak = liftColor(palette.streak, 1.3)
+  palette.streak = liftColor(palette.streak, 1.42)
 
   // Sun path: east (left) at sunrise → west (right) at sunset along an arc.
   const arcHeight = 0.34
