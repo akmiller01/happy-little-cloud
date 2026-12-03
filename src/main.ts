@@ -227,7 +227,7 @@ function stopPrecipAnimation(): void {
   }
 }
 
-const TWIN_BASE_URL = 'https://huggingface.co/datasets/alex-miller/painted-landscape-renditions/resolve/main/'
+const TWIN_BASE_URL = 'https://huggingface.co/datasets/alex-miller/painted-landscape-renditions-v2/resolve/main/'
 
 function mobileLayout(): boolean {
   return window.innerWidth < 600
