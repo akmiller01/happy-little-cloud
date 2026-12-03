@@ -4,7 +4,11 @@ dist/
 *.log
 renditions/
 painted/
+renditions-mobile/
+painted-mobile/
 scripts/prompts/
 __pycache__/
 *.py[cod]
 backups/
+.hf-staging/
+.venv-publish/

@@ -229,6 +229,10 @@ function stopPrecipAnimation(): void {
 
 const TWIN_BASE_URL = 'https://huggingface.co/datasets/alex-miller/painted-landscape-renditions/resolve/main/'
 
+function mobileLayout(): boolean {
+  return window.innerWidth < 600
+}
+
 function fadeToTwin(
   snap: BinSpec,
   seed: number,
@@ -244,7 +248,7 @@ function fadeToTwin(
     return
   }
   const stem = renderFileName(snap, seed, cabin).replace(/-(cabin|nocabin)\.png$/, '')
-  const twinUrl = `${TWIN_BASE_URL}painted/${snap.region}/${stem}-painted.png`
+  const twinUrl = `${TWIN_BASE_URL}${mobileLayout() ? 'painted-mobile' : 'painted'}/${snap.region}/${stem}-painted.png`
   const img = new Image()
   img.crossOrigin = 'anonymous'
   img.addEventListener('load', () => {

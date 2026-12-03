@@ -1,7 +1,7 @@
 import type { Region } from './regions'
 import type { CurrentWeather, PrecipitationType } from './weather'
-import { zonedDate } from './timezone'
-import { precipIntensity } from './weather'
+import { zonedDate } from './timezone.ts'
+import { precipIntensity } from './weather.ts'
 import { phaseOf } from './sky.ts'
 
 export type TimeBin = 'night' | 'golden' | 'day'

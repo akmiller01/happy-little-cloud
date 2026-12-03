@@ -11,8 +11,18 @@ import {
 } from '../src/bins.ts';
 
 const REPO = new URL('..', import.meta.url).pathname;
-const OUT_DIR = join(REPO, 'renditions');
+const MOBILE = !!process.env.MOBILE;
+const MOBILE_VIEWPORT = {
+  width: Number(process.env.MOBILE_W || 390),
+  height: Number(process.env.MOBILE_H || 844),
+};
+const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
+const VIEWPORT = MOBILE ? MOBILE_VIEWPORT : DESKTOP_VIEWPORT;
+const OUT_DIR = join(REPO, MOBILE ? 'renditions-mobile' : 'renditions');
 const MANIFEST = join(OUT_DIR, 'manifest.json');
+const IMAGE_PREFIX = MOBILE ? 'renditions-mobile' : 'renditions';
+const PAINTED_PREFIX = MOBILE ? 'painted-mobile' : 'painted';
+const SEED_INDEXES = MOBILE ? [0] : [0, 1];
 const LIMIT = Number(process.env.LIMIT || 0) || Infinity;
 const CONCURRENCY = Number(process.env.CONCURRENCY || 4);
 const CAPTURE_TIMEOUT_MS = 10000;
@@ -97,11 +107,11 @@ function scanExisting() {
       const weather = buildBinWeather(spec);
       const seedIndex = (Number(parsed.seed) - 1_000_000) % SEED_INDEX_COUNT;
       const stem = file.replace(/-(cabin|nocabin)\.png$/, '');
-      const paintedImage = `painted/${region}/${stem}-painted.png`;
+      const paintedImage = `${PAINTED_PREFIX}/${region}/${stem}-painted.png`;
       // seed = 1_000_000 + specIndex * 2 + seedIndex -> specIndex is not stored in filename,
       // so manifest leaves it out; image is keyed by filename/seed instead.
       found.push({
-        image: `renditions/${region}/${file}`,
+        image: `${IMAGE_PREFIX}/${region}/${file}`,
         paintedImage,
         seed: parsed.seed,
         seedIndex,
@@ -131,10 +141,12 @@ function writeManifest() {
       tempBins: ['cold', 'warm'],
       coverBins: ['light', 'mid', 'heavy'],
       moonPhase: 'full',
-      seedsPerPermutation: SEED_INDEX_COUNT,
+      seedsPerPermutation: SEED_INDEXES.length,
       permutations: permutations().length,
-      imagesPerPermutation: SEED_INDEX_COUNT,
-      totalImages: permutations().length * SEED_INDEX_COUNT,
+      imagesPerPermutation: SEED_INDEXES.length,
+      totalImages: permutations().length * SEED_INDEXES.length,
+      mobile: MOBILE,
+      viewport: VIEWPORT,
     },
     images,
   };
@@ -146,7 +158,7 @@ function jobs() {
   const perms = permutations();
   const list = [];
   for (const { index, spec } of perms) {
-    for (let seedIndex = 0; seedIndex < SEED_INDEX_COUNT; seedIndex++) {
+    for (const seedIndex of SEED_INDEXES) {
       list.push({ permutationIndex: index, spec, seedIndex, seed: seedFor(index, seedIndex) });
     }
   }
@@ -198,7 +210,7 @@ async function launchBrowser() {
 async function freshPages(browser) {
   const pages = [];
   for (let i = 0; i < CONCURRENCY; i++) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const page = await browser.newPage({ viewport: VIEWPORT });
     await page.addInitScript(INIT_SCRIPT);
     pages.push(page);
   }

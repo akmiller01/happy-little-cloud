@@ -2,8 +2,14 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PAINT_DIR="$REPO/renditions"
-OUT_DIR="$REPO/painted"
+MOBILE="${MOBILE:-}"
+if [ -n "$MOBILE" ]; then
+  PAINT_DIR="$REPO/renditions-mobile"
+  OUT_DIR="$REPO/painted-mobile"
+else
+  PAINT_DIR="$REPO/renditions"
+  OUT_DIR="$REPO/painted"
+fi
 SD_SH="$REPO/../stable-diffusion.cpp/qwen-edit.sh"
 PROMPTS="$REPO/scripts/prompts"
 

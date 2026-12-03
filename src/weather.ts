@@ -1,4 +1,4 @@
-import { zonedDate } from './timezone'
+import { zonedDate } from './timezone.ts'
 export interface PlaceResult {
   zip: string
   city: string

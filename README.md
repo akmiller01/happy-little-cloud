@@ -53,6 +53,13 @@ node scripts/generate-renditions.mjs   # captures all 864 renditions + manifest
 bash scripts/paint-renditions.sh        # paints each rendition (resume-safe)
 ```
 
+One seed per permutation (432 total) at a default iPhone portrait viewport (390×844, override with `MOBILE_W`/`MOBILE_H`) — the site serves the mobile twins from the same dataset under `painted-mobile/` when the viewport is narrower than 600px:
+
+```sh
+MOBILE=1 node scripts/generate-renditions.mjs   # 432 mobile renditions
+MOBILE=1 bash scripts/paint-renditions.sh        # 432 mobile painted variants
+```
+
 ## File layout
 
 ```
