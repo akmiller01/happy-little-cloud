@@ -518,9 +518,9 @@ locateBtn.addEventListener('click', () => {
         const zip = await reverseGeocodeZip(pos.coords.latitude, pos.coords.longitude)
         if (zip) {
           zipInput.value = zip
-          zipInput.focus()
           showToast(`ZIP ${zip} pre-filled`)
           announce(`Pre-filled your ZIP code: ${zip}.`)
+          run(zip, true)
         } else {
           errorNote('Could not find a US ZIP for your current location.')
           announce('Could not find a US ZIP for your current location.')
