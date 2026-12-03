@@ -40,6 +40,7 @@ export class ZipNotFoundError extends Error {}
 const GEOCODING = 'https://geocoding-api.open-meteo.com/v1/search'
 const ZIPPOT = 'https://zippopotam.us/us'
 const FORECAST = 'https://api.open-meteo.com/v1/forecast'
+const NOMINATIM_REVERSE = 'https://nominatim.openstreetmap.org/reverse'
 
 async function fetchJson(url: string): Promise<any> {
   const res = await fetch(url, { headers: { Accept: 'application/json' } })
@@ -47,6 +48,24 @@ async function fetchJson(url: string): Promise<any> {
   const body = await res.json()
   if (body && body.error) throw new Error(body.reason ?? 'Request rejected')
   return body
+}
+
+export async function reverseGeocodeZip(lat: number, lon: number): Promise<string | null> {
+  const params = new URLSearchParams({
+    format: 'jsonv2',
+    addressdetails: '1',
+    zoom: '18',
+    lat: String(lat),
+    lon: String(lon),
+  })
+  const url = `${NOMINATIM_REVERSE}?${params.toString()}`
+  const body = await fetchJson(url)
+  const address = body?.address
+  if (address?.country_code !== 'us') return null
+  const postcode: unknown = address?.postcode
+  if (typeof postcode !== 'string') return null
+  const match = postcode.match(/\b([0-9]{5})(?:-[0-9]{4})?\b/)
+  return match ? match[1] : null
 }
 
 export async function geocodeZip(zip: string): Promise<PlaceResult> {

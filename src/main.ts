@@ -1,5 +1,5 @@
 import './style.css'
-import { geocodeZip, fetchWeather, ZipNotFoundError, type PlaceResult, type CurrentWeather } from './weather'
+import { geocodeZip, fetchWeather, reverseGeocodeZip, ZipNotFoundError, type PlaceResult, type CurrentWeather } from './weather'
 import { buildSkyModel } from './sky'
 import { regionForState } from './regions'
 import { Painter, PAINTING_TIME } from './painting/painter'
@@ -29,6 +29,10 @@ const coverEl = document.getElementById('r-cover') as HTMLElement
 const phaseEl = document.getElementById('r-phase') as HTMLElement
 const redrawBtn = document.getElementById('btn-redraw') as HTMLButtonElement
 const downloadBtn = document.getElementById('btn-download') as HTMLButtonElement
+const shareBtn = document.getElementById('btn-share') as HTMLButtonElement
+const locateBtn = document.getElementById('btn-locate') as HTMLButtonElement
+const announceEl = document.getElementById('sr-announce') as HTMLElement
+const toastEl = document.getElementById('toast') as HTMLElement
 const form = document.getElementById('zip-form') as HTMLFormElement
 const zipInput = document.getElementById('zip-input') as HTMLInputElement
 
@@ -53,9 +57,31 @@ function setStatus(text: string): void {
   statusEl.textContent = text
 }
 
-function setButtons(enabled: { redraw?: boolean; download?: boolean }): void {
+function setButtons(enabled: { redraw?: boolean; download?: boolean; share?: boolean }): void {
   if (enabled.redraw !== undefined) redrawBtn.disabled = !enabled.redraw
   if (enabled.download !== undefined) downloadBtn.disabled = !enabled.download
+  if (enabled.share !== undefined) shareBtn.disabled = !enabled.share
+}
+
+function announce(message: string): void {
+  if (!announceEl) return
+  announceEl.textContent = ''
+  setTimeout(() => {
+    announceEl.textContent = message
+  }, 60)
+}
+
+let toastTimer = 0
+function showToast(text: string): void {
+  if (!toastEl) return
+  toastEl.textContent = text
+  toastEl.classList.add('show')
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400)
+}
+
+function imageDescription(spec: BinSpec): string {
+  return `a ${spec.region} ${spec.timeBin} sky — ${spec.weather}, ${spec.tempBin}, ${spec.coverBin}`
 }
 
 function clearTimers(): void {
@@ -108,10 +134,11 @@ async function run(zip: string, manual: boolean): Promise<void> {
   const token = ++runToken
   clearTimers()
   painter.clearSignature()
-  setButtons({ redraw: false, download: false })
+  setButtons({ redraw: false, download: false, share: false })
   errorNote('')
   if (manual) zipInput.disabled = true
   setStatus('Warming up the palette…')
+  announce('Warming up the palette.')
 
   try {
     const place = await geocodeZip(zip)
@@ -134,6 +161,7 @@ async function run(zip: string, manual: boolean): Promise<void> {
     const dims = canvasDims()
     const model = buildSkyModel(synthetic, dims.width, dims.height)
     if (token !== runToken) return
+    announce(`Painting ${imageDescription(snap)}.`)
     const paintLabel = model.precipitation === 'none' ? model.label : `${model.label} · ${model.precipitation}`
     const displayTime = weather.time
     const permIndex = snap ? permutationIndexFor(snap) : undefined
@@ -148,7 +176,6 @@ async function run(zip: string, manual: boolean): Promise<void> {
     ;(window as { __HLC_CABIN?: boolean }).__HLC_CABIN = cabin
     currentRun = { place, weather, displayTime }
     clearSnapLayer()
-    updateUrl(place.zip)
     updateReadouts(place, weather, paintLabel, displayTime)
 
     setStatus(`Painting strokes over ${locationLabel(place)}…`)
@@ -163,13 +190,15 @@ async function run(zip: string, manual: boolean): Promise<void> {
           fadeToTwin(snap, seed, cabin, sigCanvas, dims, job, () => {
             if (token !== runToken) return
             setStatus(`Your sky is ready — over ${locationLabel(place)}.`)
-            setButtons({ redraw: true, download: true })
+            announce(`Your sky is ready — ${imageDescription(snap)}.`)
+            setButtons({ redraw: true, download: true, share: true })
           })
           return
         }
         painter.setSignature(sigCanvas)
         setStatus(`Your sky is ready — over ${locationLabel(place)}.`)
-        setButtons({ redraw: true, download: true })
+        announce(`Your sky is ready — ${snap ? imageDescription(snap) : 'the sky'}.`)
+        setButtons({ redraw: true, download: true, share: true })
       }, PAINTING_TIME + 800),
     )
   } catch (err) {
@@ -177,11 +206,13 @@ async function run(zip: string, manual: boolean): Promise<void> {
     if (err instanceof ZipNotFoundError) {
       errorNote('We could not find that ZIP code.')
       setStatus('Try another ZIP — the sky is patient.')
+      announce('We could not find that ZIP code.')
     } else {
       errorNote('Weather is unavailable right now.')
       setStatus('The palette is cold for a moment — please try again.')
+      announce('Weather is unavailable right now.')
     }
-    setButtons({ redraw: !!currentRun, download: !!currentRun })
+    setButtons({ redraw: !!currentRun, download: !!currentRun, share: !!currentRun })
   } finally {
     if (manual) zipInput.disabled = false
   }
@@ -434,15 +465,83 @@ function sharedZipFromUrl(): string | null {
   }
 }
 
-function updateUrl(zip: string): void {
+// --- share / locate ---
+async function copyText(text: string): Promise<boolean> {
   try {
-    const params = new URLSearchParams(window.location.search)
-    params.set('z', zip)
-    window.history.replaceState(null, '', `?${params.toString()}`)
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
   } catch {
-    // URL sharing is best-effort
+    // fall through to legacy copy
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    ta.remove()
+    return ok
+  } catch {
+    return false
   }
 }
+
+shareBtn.addEventListener('click', async () => {
+  const zip = currentRun?.place.zip
+  if (!zip) return
+  const url = `https://happy-little.cloud?z=${zip}`
+  const ok = await copyText(url)
+  showToast(ok ? 'Link copied to clipboard' : 'Could not copy the link')
+  announce(ok ? 'Link copied to clipboard.' : 'Could not copy the link.')
+})
+
+locateBtn.addEventListener('click', () => {
+  if (zipInput.disabled) {
+    announce('Wait for the current painting to finish.')
+    return
+  }
+  if (!navigator.geolocation) {
+    errorNote('Geolocation is unavailable in this browser.')
+    announce('Geolocation is unavailable in this browser.')
+    return
+  }
+  locateBtn.disabled = true
+  announce('Getting your location.')
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      locateBtn.disabled = false
+      try {
+        const zip = await reverseGeocodeZip(pos.coords.latitude, pos.coords.longitude)
+        if (zip) {
+          zipInput.value = zip
+          zipInput.focus()
+          showToast(`ZIP ${zip} pre-filled`)
+          announce(`Pre-filled your ZIP code: ${zip}.`)
+        } else {
+          errorNote('Could not find a US ZIP for your current location.')
+          announce('Could not find a US ZIP for your current location.')
+        }
+      } catch {
+        errorNote('Location could not be resolved to a ZIP code.')
+        announce('Location could not be resolved to a ZIP code.')
+      }
+    },
+    (err) => {
+      locateBtn.disabled = false
+      const denied = err.code === err.PERMISSION_DENIED
+      const msg = denied
+        ? 'Location access was denied — enter your ZIP code instead.'
+        : 'Could not get your location — enter your ZIP code instead.'
+      errorNote(msg)
+      announce(msg)
+    },
+    { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 },
+  )
+})
 
 // boot
 errorEl.textContent = ''

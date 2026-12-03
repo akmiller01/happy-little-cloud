@@ -56,11 +56,12 @@
     function gtag(){dataLayer.push(arguments);}
     gtag('js', new Date());
   </script>
-  <script type="module" crossorigin src="/assets/index-BFP1SsjO.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CYa6JvQA.css">
+  <script type="module" crossorigin src="/assets/index-CVObJZgE.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-DCbDvOtS.css">
 </head>
 <body>
   <canvas id="painting" width="1280" height="800" role="img" aria-label="A painted skyscape generated from live weather data at a US ZIP code — clouds, a sun or phased moon, and hills shaped for the state's region, offered as a downloadable PNG signed by a brush"></canvas>
+  <div id="snap-layer" aria-hidden="true"></div>
 
   <main class="site">
     <p class="sr-only">
@@ -88,18 +89,34 @@
       <p id="stage" class="status" aria-live="polite">warming up the palette…</p>
 
       <section class="controls" aria-label="Painting controls">
-        <button id="btn-redraw" class="btn btn-primary" type="button" disabled>Redraw the sky</button>
-        <button id="btn-download" class="btn btn-ghost" type="button" disabled>Download</button>
+        <div class="toolbar" role="group" aria-label="Actions">
+          <button id="btn-redraw" class="btn btn-primary icon-btn" type="button" disabled aria-label="Redraw the sky" title="Redraw the sky">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M16.95,22.89q-0.27-0.11-0.5-0.34l-4-4Q12,18.13 12,17.5t0.45-1.07L16.1,12.8l-1.95-1.95l1.4-1.4l7.03,6.98q0.22,0.22 0.34,0.5t0.11,0.55t-0.11,0.56t-0.34,0.51l-4,4q-0.22,0.22-0.51,0.34Q17.78,23 17.5,23q-0.27,0-0.55-0.11ZM14.2,17.5h6.6l-3.3-3.3l-3.3,3.3ZM4,21V19H6.35Q4.8,17.75 3.9,15.94T3,12q0-1.88 0.71-3.51T5.64,5.64Q6.85,4.42 8.49,3.71T12,3q3.23,0 5.66,1.99Q20.1,6.97 20.78,10H18.7q-0.65-2.2-2.47-3.6T12,5Q9.08,5 7.04,7.04T5,12q0,1.8 0.81,3.3T8,17.75V15h2v6H4Z"/></svg>
+          </button>
+          <button id="btn-download" class="btn btn-ghost icon-btn" type="button" disabled aria-label="Download this painting" title="Download this painting">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M12,16L7,11L8.4,9.55l2.6,2.6V4h2v8.15l2.6-2.6L17,11l-5,5ZM6,20q-0.82,0-1.41-0.59T4,18V15H6v3H18V15h2v3q0,0.82-0.59,1.41T18,20H6Z"/></svg>
+          </button>
+          <button id="btn-share" class="btn btn-ghost icon-btn" type="button" disabled aria-label="Copy link to this sky" title="Copy link to this sky">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M17,22q-1.25,0-2.13-0.88T14,19q0-0.15 0.08-0.7L7.05,14.2q-0.4,0.38-0.93,0.59T5,15q-1.25,0-2.13-0.88T2,12T2.88,9.88T5,9Q5.6,9 6.13,9.21T7.05,9.8l7.03-4.1q-0.05-0.18-0.06-0.34T14,5q0-1.25 0.88-2.13T17,2t2.13,0.88T20,5T19.13,7.13T17,8q-0.6,0-1.13-0.21T14.95,7.2L7.93,11.3q0.05,0.18 0.06,0.34T8,12T7.99,12.36T7.93,12.7l7.03,4.1q0.4-0.38 0.92-0.59T17,16q1.25,0 2.13,0.88T20,19t-0.88,2.13T17,22Zm0-2q0.43,0 0.71-0.29Q18,19.43 18,19t-0.29-0.71T17,18t-0.71,0.29T16,19t0.29,0.71T17,20ZM5,13q0.43,0 0.71-0.29Q6,12.43 6,12T5.71,11.29T5,11q-0.42,0-0.71,0.29T4,12t0.29,0.71T5,13ZM17.71,5.71Q18,5.43 18,5T17.71,4.29T17,4T16.29,4.29T16,5t0.29,0.71T17,6t0.71-0.29ZM17,19ZM5,12ZM17,5Z"/></svg>
+          </button>
+          <button id="btn-locate" class="btn btn-ghost icon-btn" type="button" aria-label="Use my location" title="Use my location">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M11,22.95v-2Q7.88,20.6 5.64,18.36T3.05,13h-2V11h2Q3.4,7.88 5.64,5.64T11,3.05v-2h2v2q3.13,0.35 5.36,2.59T20.95,11h2v2h-2q-0.35,3.13-2.59,5.36T13,20.95v2H11Zm5.95-6Q19,14.9 19,12T16.95,7.05T12,5T7.05,7.05T5,12t2.05,4.95T12,19t4.95-2.05ZM9.18,14.83Q8,13.65 8,12T9.18,9.17T12,8t2.83,1.17T16,12t-1.17,2.82T12,16T9.18,14.83Zm4.24-1.41Q14,12.83 14,12t-0.59-1.41T12,10t-1.41,0.59Q10,11.18 10,12t0.59,1.41T12,14t1.41-0.59ZM12,12Z"/></svg>
+          </button>
+        </div>
         <form id="zip-form" class="zip-form" autocomplete="off">
           <span class="zip-field">
             <input id="zip-input" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="ZIP code" aria-label="ZIP code" required />
           </span>
-          <button id="btn-paint" class="btn btn-ink" type="submit">Paint that sky</button>
+          <button id="btn-paint" class="btn btn-ink icon-btn" type="submit" aria-label="Paint that sky" title="Paint that sky">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M6,21q-1.13,0-2.22-0.55T2,19q0.65,0 1.33-0.51T4,17q0-1.25 0.88-2.13T7,14t2.13,0.88T10,17q0,1.65-1.17,2.82T6,21Zm0-2q0.83,0 1.41-0.59T8,17q0-0.43-0.29-0.71T7,16q-0.42,0-0.71,0.29T6,17q0,0.57-0.14,1.05q-0.14,0.47-0.36,0.9Q5.63,19 5.75,19T6,19Zm5.75-4L9,12.25L17.95,3.3q0.28-0.27 0.69-0.29T19.35,3.3L20.7,4.65Q21,4.95 21,5.35t-0.3,0.7L11.75,15ZM7,17Z"/></svg>
+          </button>
         </form>
       </section>
 
       <p id="zip-error" class="error-note" role="alert"></p>
     </div>
+    <div id="toast" class="toast" aria-hidden="true"></div>
+    <div id="sr-announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   </main>
 </body>
 </html>
