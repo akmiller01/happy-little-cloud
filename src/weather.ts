@@ -1,3 +1,4 @@
+import { zonedDate } from './timezone'
 export interface PlaceResult {
   zip: string
   city: string
@@ -105,15 +106,11 @@ function precipitationType(code: number, rain: number, snowfall: number, precipi
   return 'none'
 }
 
-function precipIntensity(code: number, precipitation: number): number {
+export function precipIntensity(code: number, precipitation: number): number {
   let base = 0.42
   if (HEAVY_CODES.has(code)) base = 0.85
   else if (MODERATE_CODES.has(code)) base = 0.6
   return Math.min(1, base + Math.min(0.3, precipitation * 8))
-}
-
-function toLocalDate(iso: string): Date {
-  return new Date(iso)
 }
 
 export async function fetchWeather(place: PlaceResult): Promise<CurrentWeather> {
@@ -134,13 +131,15 @@ export async function fetchWeather(place: PlaceResult): Promise<CurrentWeather> 
   const cur = body?.current
   const daily = body?.daily
   if (!cur || !daily?.time?.length) throw new Error('Weather data unavailable')
-  const sunrise = toLocalDate(daily.sunrise[0])
-  const sunset = toLocalDate(daily.sunset[0])
+  const timezone = typeof body?.timezone === 'string' ? body.timezone : place.timezone
+  place.timezone = timezone
+  const sunrise = zonedDate(daily.sunrise[0], timezone)
+  const sunset = zonedDate(daily.sunset[0], timezone)
   if (Number.isNaN(sunrise.getTime()) || Number.isNaN(sunset.getTime())) {
     throw new Error('Sun times unavailable')
   }
   return {
-    time: toLocalDate(cur.time),
+    time: zonedDate(cur.time, timezone),
     temperatureF: cur.temperature_2m,
     humidity: cur.relative_humidity_2m,
     dewF: cur.dew_point_2m,

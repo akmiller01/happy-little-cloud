@@ -312,7 +312,7 @@ export function buildSkyModel(weather: CurrentWeather, width: number, height: nu
     moonX: width * 0.72,
     moonY: height * 0.16,
     moonRadius: 24,
-    moonPhase: weather.moonPhase ?? 0.5,
+    moonPhase: 0.5,
     starCount,
     cloudCount,
     baseHeight,

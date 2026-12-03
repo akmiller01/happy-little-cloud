@@ -32,6 +32,27 @@ The site deploys from the `./docs` folder of this repository.
 - Commit the built output together with the source. GitHub Pages (Settings → Pages → deploy from branch → `main` / `docs`) will serve it.
 - `docs/CNAME` (`happy-little.cloud`) is committed and intentionally preserved by the build.
 
+## Renditions (painted images)
+
+When the live painting finishes, the site crossfades to a pre-generated, hand-painted-style image of the exact same scene — downloaded from the public Hugging Face dataset [`alex-miller/painted-landscape-renditions`](https://huggingface.co/datasets/alex-miller/painted-landscape-renditions) (CC-BY-4.0). The dataset contains all 864 seeded variants, each as a two-image example (`input_image` = rendition, `output_image` = painted variant), plus a manifest for direct browsing — the site fetches individual painted images from there at paint time.
+
+```python
+from datasets import load_dataset
+
+ds = load_dataset("alex-miller/painted-landscape-renditions", split="train")
+# ds["input_image"]  — the procedural rendition
+# ds["output_image"] — the painted variant, same seed and layout
+```
+
+The images themselves are **not committed to this repo** — `renditions/`, `painted/` and `backups/` are all gitignored. The site always degrades gracefully: if a rendition cannot be loaded, the live canvas painting with its signature takes over.
+
+The local pipeline behind the dataset is:
+
+```sh
+node scripts/generate-renditions.mjs   # captures all 864 renditions + manifest
+bash scripts/paint-renditions.sh        # paints each rendition (resume-safe)
+```
+
 ## File layout
 
 ```

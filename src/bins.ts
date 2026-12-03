@@ -1,4 +1,7 @@
 import type { Region } from './regions'
+import type { CurrentWeather, PrecipitationType } from './weather'
+import { zonedDate } from './timezone'
+import { precipIntensity } from './weather'
 import { phaseOf } from './sky.ts'
 
 export type TimeBin = 'night' | 'golden' | 'day'
@@ -211,4 +214,35 @@ export function binLabel(spec: BinSpec): string {
 export function renderFileName(spec: BinSpec, seed: number, cabin: boolean): string {
   const cabinSuffix = cabin ? 'cabin' : 'nocabin'
   return `${spec.timeBin}-${spec.weather}-${spec.tempBin}-${spec.coverBin}-seed${seed}-${cabinSuffix}.png`
+}
+
+// --- Synthetic weather for the snapped scene (mirrors the generator's mock) ---
+
+export function syntheticWeatherFor(spec: BinSpec, tz: string): CurrentWeather {
+  const w = buildBinWeather(spec)
+  const precipitationType: PrecipitationType =
+    w.snowfallIn > 0 ? 'snow' : w.rainIn > 0 ? 'rain' : w.precipitationIn > 0 ? 'rain' : 'none'
+  return {
+    time: zonedDate(w.time, tz),
+    temperatureF: w.temperatureF,
+    humidity: w.humidity,
+    dewF: w.dewPointF,
+    cloudCover: w.cloudCover,
+    cloudLow: w.cloudLow,
+    cloudMid: w.cloudMid,
+    cloudHigh: w.cloudHigh,
+    windMph: w.windMph,
+    windDeg: w.windDeg,
+    visibilityM: w.visibilityM,
+    isDay: w.isDay,
+    precipitation: w.precipitationIn,
+    rain: w.rainIn,
+    snowfall: w.snowfallIn,
+    weatherCode: w.weatherCode,
+    precipitationType,
+    precipitationIntensity: precipIntensity(w.weatherCode, w.precipitationIn),
+    sunrise: zonedDate(w.sunrise, tz),
+    sunset: zonedDate(w.sunset, tz),
+    moonPhase: w.moonPhase,
+  }
 }

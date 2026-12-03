@@ -11,17 +11,9 @@ import {
   permutationIndexFor,
   seedFor,
   renderFileName,
-  buildBinWeather,
-  STATE_PER_REGION,
-  REGION_BINS,
-  TIME_BINS,
-  WEATHER_BINS,
-  TEMP_BINS,
-  COVER_BINS,
+  syntheticWeatherFor,
   type BinSpec,
 } from './bins'
-import type { Region } from './regions'
-import type { TimeBin, WeatherBin, TempBin, CoverBin } from './bins'
 
 const SIGNATURE_TEXT = 'happy-little.cloud'
 
@@ -46,116 +38,6 @@ let paintStartTime = 0
 let precipAnimation = 0
 let twinRevealed = false
 
-// ?force=region/timeBin/weather/tempBin/coverBin injects synthetic weather for a bin
-// (the same mechanism the rendition generator uses) so a chosen bin can be previewed.
-const DEMO_CITY_PER_REGION: Record<Region, string> = {
-  coastal: 'San Francisco',
-  desert: 'Phoenix',
-  mountains: 'Seattle',
-  plains: 'Dallas',
-  forest: 'New York',
-  highlands: 'Nashville',
-}
-const ZIP_PER_REGION: Record<Region, string> = {
-  coastal: '94110',
-  desert: '85001',
-  mountains: '98109',
-  plains: '75201',
-  forest: '10001',
-  highlands: '37203',
-}
-const REGION_TZ_PER_REGION: Record<Region, string> = {
-  coastal: 'America/Los_Angeles',
-  desert: 'America/Phoenix',
-  mountains: 'America/Los_Angeles',
-  plains: 'America/Chicago',
-  forest: 'America/New_York',
-  highlands: 'America/Chicago',
-}
-
-interface ForcedSpec {
-  spec: BinSpec
-  city: string
-  state: string
-  zip: string
-  timezone: string
-}
-
-function forceSpecFromUrl(): ForcedSpec | null {
-  const raw = new URLSearchParams(window.location.search).get('force')
-  if (!raw) return null
-  const [region, timeBin, weather, tempBin, coverBin] = raw.split('/')
-  if (!region || !timeBin || !weather || !tempBin || !coverBin) return null
-  if (!REGION_BINS.includes(region as Region)) return null
-  if (!TIME_BINS.includes(timeBin as TimeBin)) return null
-  if (!WEATHER_BINS.includes(weather as WeatherBin)) return null
-  if (!TEMP_BINS.includes(tempBin as TempBin)) return null
-  if (!COVER_BINS.includes(coverBin as CoverBin)) return null
-  const spec: BinSpec = {
-    region: region as Region,
-    timeBin: timeBin as TimeBin,
-    weather: weather as WeatherBin,
-    tempBin: tempBin as TempBin,
-    coverBin: coverBin as CoverBin,
-  }
-  return {
-    spec,
-    city: DEMO_CITY_PER_REGION[spec.region],
-    state: STATE_PER_REGION[spec.region],
-    zip: ZIP_PER_REGION[spec.region],
-    timezone: REGION_TZ_PER_REGION[spec.region],
-  }
-}
-
-function injectSyntheticWeather(forced: ForcedSpec): void {
-  const w = buildBinWeather(forced.spec)
-  const state = forced.state
-  window.fetch = async (input: RequestInfo | URL): Promise<Response> => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-    const headers = { 'Content-Type': 'application/json' }
-    if (url.includes('geocoding-api.open-meteo.com')) {
-      return new Response(
-        JSON.stringify({
-          results: [{ name: forced.city, admin1: state, latitude: 40.0, longitude: -105.0, timezone: forced.timezone, elevation: 500 }],
-        }),
-        { status: 200, headers },
-      )
-    }
-    if (url.includes('api.open-meteo.com/v1/forecast')) {
-      const body = {
-        current: {
-          time: w.time,
-          temperature_2m: w.temperatureF,
-          relative_humidity_2m: w.humidity,
-          dew_point_2m: w.dewPointF,
-          cloud_cover: w.cloudCover,
-          cloud_cover_low: w.cloudLow,
-          cloud_cover_mid: w.cloudMid,
-          cloud_cover_high: w.cloudHigh,
-          wind_speed_10m: w.windMph,
-          wind_direction_10m: w.windDeg,
-          weather_code: w.weatherCode,
-          is_day: w.isDay ? 1 : 0,
-          precipitation: w.precipitationIn,
-          rain: w.rainIn,
-          snowfall: w.snowfallIn,
-          visibility: w.visibilityM,
-        },
-        daily: {
-          time: [w.time.slice(0, 10)],
-          sunrise: [w.sunrise],
-          sunset: [w.sunset],
-          moon_phase: [w.moonPhase],
-        },
-      }
-      return new Response(JSON.stringify(body), { status: 200, headers })
-    }
-    return new Response('{}', { status: 404, headers })
-  }
-}
-
-const FORCED = forceSpecFromUrl()
-if (FORCED) injectSyntheticWeather(FORCED)
 
 interface RunState {
   place: PlaceResult
@@ -234,30 +116,30 @@ async function run(zip: string, manual: boolean): Promise<void> {
   try {
     const place = await geocodeZip(zip)
     const weather = await fetchWeather(place)
-    const model = buildSkyModel(weather, canvasDims().width, canvasDims().height)
+    const region = regionForState(place.state)
+    const snap = snapSpec(
+      {
+        time: weather.time,
+        sunrise: weather.sunrise,
+        sunset: weather.sunset,
+        precipitationType: weather.precipitationType,
+        temperatureF: weather.temperatureF,
+        dewF: weather.dewF,
+        visibilityM: weather.visibilityM,
+        cloudCover: weather.cloudCover,
+      },
+      region,
+    )
+    const synthetic = syntheticWeatherFor(snap, place.timezone)
+    const dims = canvasDims()
+    const model = buildSkyModel(synthetic, dims.width, dims.height)
     if (token !== runToken) return
     const paintLabel = model.precipitation === 'none' ? model.label : `${model.label} · ${model.precipitation}`
-    const region = regionForState(place.state)
-    const snap = FORCED
-      ? FORCED.spec
-      : snapSpec(
-          {
-            time: weather.time,
-            sunrise: weather.sunrise,
-            sunset: weather.sunset,
-            precipitationType: weather.precipitationType,
-            temperatureF: weather.temperatureF,
-            dewF: weather.dewF,
-            visibilityM: weather.visibilityM,
-            cloudCover: weather.cloudCover,
-          },
-          region,
-        )
-    const displayTime = FORCED ? new Date() : weather.time
+    const displayTime = weather.time
     const permIndex = snap ? permutationIndexFor(snap) : undefined
-    const forcedSeed = sharedSeedFromUrl()
+    const sharedSeed = sharedSeedFromUrl()
     const seed =
-      forcedSeed ?? (snap && permIndex !== undefined ? seedFor(permIndex, 0) : (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0)
+      sharedSeed ?? (snap && permIndex !== undefined ? seedFor(permIndex, 0) : (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0)
 
     paintStartTime = performance.now()
     painter.start(model, seed, region)
@@ -345,6 +227,8 @@ function stopPrecipAnimation(): void {
   }
 }
 
+const TWIN_BASE_URL = 'https://huggingface.co/datasets/alex-miller/painted-landscape-renditions/resolve/main/'
+
 function fadeToTwin(
   snap: BinSpec,
   seed: number,
@@ -360,8 +244,9 @@ function fadeToTwin(
     return
   }
   const stem = renderFileName(snap, seed, cabin).replace(/-(cabin|nocabin)\.png$/, '')
-  const twinUrl = `/painted/${snap.region}/${stem}-painted.png`
+  const twinUrl = `${TWIN_BASE_URL}painted/${snap.region}/${stem}-painted.png`
   const img = new Image()
+  img.crossOrigin = 'anonymous'
   img.addEventListener('load', () => {
     twinRevealed = true
     layer.appendChild(img)
@@ -452,15 +337,21 @@ function downloadTwin(filename: string): Promise<boolean> {
       resolve(false)
       return
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.drawImage(img, 0, 0, width, height)
-    const precip = layer.querySelector('.precip-layer')
-    if (precip instanceof HTMLCanvasElement) {
-      ctx.drawImage(precip, 0, 0, width, height)
-    }
-    const sig = layer.querySelector('.signature-layer')
-    if (sig instanceof HTMLCanvasElement) {
-      ctx.drawImage(sig, 0, 0, width, height)
+    try {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.drawImage(img, 0, 0, width, height)
+      const precip = layer.querySelector('.precip-layer')
+      if (precip instanceof HTMLCanvasElement) {
+        ctx.drawImage(precip, 0, 0, width, height)
+      }
+      const sig = layer.querySelector('.signature-layer')
+      if (sig instanceof HTMLCanvasElement) {
+        ctx.drawImage(sig, 0, 0, width, height)
+      }
+    } catch {
+      // canvas tainted by a cross-origin image (no CORS headers) — caller falls back
+      resolve(false)
+      return
     }
     off.toBlob((blob) => {
       if (!blob) {
@@ -552,4 +443,4 @@ function updateUrl(zip: string): void {
 // boot
 errorEl.textContent = ''
 const sharedZip = sharedZipFromUrl()
-run(FORCED ? FORCED.zip : (sharedZip ?? pickRandomZip()), false)
+run(sharedZip ?? pickRandomZip(), false)

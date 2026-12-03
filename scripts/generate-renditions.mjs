@@ -96,10 +96,13 @@ function scanExisting() {
       const spec = { region, timeBin: parsed.timeBin, weather: parsed.weather, tempBin: parsed.tempBin, coverBin: parsed.coverBin };
       const weather = buildBinWeather(spec);
       const seedIndex = (Number(parsed.seed) - 1_000_000) % SEED_INDEX_COUNT;
+      const stem = file.replace(/-(cabin|nocabin)\.png$/, '');
+      const paintedImage = `painted/${region}/${stem}-painted.png`;
       // seed = 1_000_000 + specIndex * 2 + seedIndex -> specIndex is not stored in filename,
       // so manifest leaves it out; image is keyed by filename/seed instead.
       found.push({
-        image: `${region}/${file}`,
+        image: `renditions/${region}/${file}`,
+        paintedImage,
         seed: parsed.seed,
         seedIndex,
         cabin: parsed.cabin,
