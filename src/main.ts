@@ -175,6 +175,10 @@ async function run(zip: string, manual: boolean): Promise<void> {
     const cabin = !!job?.trees?.some((tr) => tr.kind === 'cabin')
     ;(window as { __HLC_CABIN?: boolean }).__HLC_CABIN = cabin
     currentRun = { place, weather, displayTime }
+    // Start fetching the painted twin now so the fade can begin as soon as the
+    // animation finishes, instead of waiting on the network at reveal time.
+    const twinImage =
+      snap && permIndex !== undefined && job ? preloadTwinImage(snap, seed, cabin) : null
     clearSnapLayer()
     updateReadouts(place, weather, paintLabel, displayTime)
 
@@ -192,14 +196,14 @@ async function run(zip: string, manual: boolean): Promise<void> {
             setStatus(`Your sky is ready — over ${locationLabel(place)}.`)
             announce(`Your sky is ready — ${imageDescription(snap)}.`)
             setButtons({ redraw: true, download: true, share: true })
-          })
+          }, twinImage ?? undefined)
           return
         }
         painter.setSignature(sigCanvas)
         setStatus(`Your sky is ready — over ${locationLabel(place)}.`)
         announce(`Your sky is ready — ${snap ? imageDescription(snap) : 'the sky'}.`)
         setButtons({ redraw: true, download: true, share: true })
-      }, PAINTING_TIME + 800),
+      }, PAINTING_TIME + 250),
     )
   } catch (err) {
     if (token !== runToken) return
@@ -264,6 +268,18 @@ function mobileLayout(): boolean {
   return window.innerWidth < 600
 }
 
+function twinUrlFor(snap: BinSpec, seed: number, cabin: boolean): string {
+  const stem = renderFileName(snap, seed, cabin).replace(/-(cabin|nocabin)\.png$/, '')
+  return `${TWIN_BASE_URL}${mobileLayout() ? 'painted-mobile' : 'painted'}/${snap.region}/${stem}-painted.png`
+}
+
+function preloadTwinImage(snap: BinSpec, seed: number, cabin: boolean): HTMLImageElement {
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  img.src = twinUrlFor(snap, seed, cabin)
+  return img
+}
+
 function fadeToTwin(
   snap: BinSpec,
   seed: number,
@@ -272,17 +288,16 @@ function fadeToTwin(
   dims: { width: number; height: number },
   job: Job,
   onComplete: () => void,
+  preloaded?: HTMLImageElement,
 ): void {
   const layer = snapLayerEl()
   if (!layer) {
     onComplete()
     return
   }
-  const stem = renderFileName(snap, seed, cabin).replace(/-(cabin|nocabin)\.png$/, '')
-  const twinUrl = `${TWIN_BASE_URL}${mobileLayout() ? 'painted-mobile' : 'painted'}/${snap.region}/${stem}-painted.png`
-  const img = new Image()
-  img.crossOrigin = 'anonymous'
-  img.addEventListener('load', () => {
+  const img = preloaded ?? new Image()
+  if (!preloaded) img.crossOrigin = 'anonymous'
+  const reveal = (): void => {
     twinRevealed = true
     layer.appendChild(img)
     // precip animation keeps falling over the Qwen painting — rain/snow only
@@ -303,15 +318,22 @@ function fadeToTwin(
       if (ctx) ctx.drawImage(sigCanvas, 0, 0, dims.width, dims.height)
       layer.appendChild(cnv)
       onComplete()
-    }, 900)
-  })
-  img.addEventListener('error', () => {
+    }, 500)
+  }
+  const fail = (): void => {
     // twin not available (e.g. seed unseen by Qwen) — fall back to the canvas signature
     clearSnapLayer()
     painter.setSignature(sigCanvas)
     onComplete()
-  })
-  img.src = twinUrl
+  }
+  if (img.complete) {
+    if (img.naturalWidth > 0) reveal()
+    else fail()
+    return
+  }
+  img.addEventListener('load', reveal, { once: true })
+  img.addEventListener('error', fail, { once: true })
+  if (!preloaded) img.src = twinUrlFor(snap, seed, cabin)
 }
 
 function pickRandomZip(): string {

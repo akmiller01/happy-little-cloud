@@ -22,21 +22,21 @@ export interface Cloud {
 
 export const TIMELINE = {
   skyStart: 0,
-  sunStart: 60,
-  sunEnd: 1000,
-  starStart: 120,
-  starEnd: 1600,
-  whiteStart: 1150,
-  whiteEnd: 3900,
-  hillsStart: 3450,
-  hillsEnd: 5400,
-  mistStart: 5100,
-  mistEnd: 6500,
-  grainStart: 5650,
-  grainEnd: 7050,
-  sigStart: 6750,
-  sigEnd: 7500,
-  end: 7900,
+  sunStart: 30,
+  sunEnd: 450,
+  starStart: 50,
+  starEnd: 720,
+  whiteStart: 520,
+  whiteEnd: 1755,
+  hillsStart: 1550,
+  hillsEnd: 2430,
+  mistStart: 2295,
+  mistEnd: 2925,
+  grainStart: 2540,
+  grainEnd: 3170,
+  sigStart: 3040,
+  sigEnd: 3375,
+  end: 3555,
 }
 
 function makeCloud(
@@ -67,19 +67,19 @@ function emitCloudSlot(
   if (kind === 'puffy') {
     return [
       makeCloud('puffy', cx - w * 0.1, cy - h * 0.05, w * 0.72, h * 0.95, alpha, born, tint, shadowTint),
-      makeCloud('puffy', cx + w * 0.18, cy + h * 0.09, w * 0.86, h * 0.88, alpha * 0.92, born + 170, tint, shadowTint),
-      makeCloud('puffy', cx + w * 0.02, cy - h * 0.3, w * 0.52, h * 0.72, alpha * 0.84, born + 330, tint, shadowTint),
+      makeCloud('puffy', cx + w * 0.18, cy + h * 0.09, w * 0.86, h * 0.88, alpha * 0.92, born + 80, tint, shadowTint),
+      makeCloud('puffy', cx + w * 0.02, cy - h * 0.3, w * 0.52, h * 0.72, alpha * 0.84, born + 150, tint, shadowTint),
     ]
   }
   if (kind === 'stratus') {
     return [
       makeCloud('stratus', cx - w * 0.06, cy, w * 0.74, h * 1.0, alpha, born, tint, shadowTint),
-      makeCloud('stratus', cx + w * 0.2, cy + h * 0.1, w * 0.92, h * 0.92, alpha * 0.94, born + 160, tint, shadowTint),
+      makeCloud('stratus', cx + w * 0.2, cy + h * 0.1, w * 0.92, h * 0.92, alpha * 0.94, born + 75, tint, shadowTint),
     ]
   }
   return [
     makeCloud('wispy', cx - w * 0.05, cy, w * 0.86, h * 1.15, alpha, born, tint, shadowTint),
-    makeCloud('wispy', cx + w * 0.08, cy - h * 0.35, w * 0.6, h * 0.9, alpha * 0.78, born + 210, tint, shadowTint),
+    makeCloud('wispy', cx + w * 0.08, cy - h * 0.35, w * 0.6, h * 0.9, alpha * 0.78, born + 95, tint, shadowTint),
   ]
 }
 
@@ -118,8 +118,8 @@ export function buildClouds(model: SkyModel, rng: Rng, dims: Dims): Cloud[] {
     w *= model.stretch * rng.range(0.92, 1.1)
     h *= 1 + rng.range(-0.1, 0.12)
 
-    const stagger = i * 130
-    const born = TIMELINE.whiteStart + stagger + rng.range(0, 120)
+    const stagger = i * 60
+    const born = TIMELINE.whiteStart + stagger + rng.range(0, 55)
 
     for (const mass of emitCloudSlot(kind, cx, cy, w, h, alpha, born, tint, shadowTint)) {
       clouds.push(mass)
@@ -132,7 +132,7 @@ export function buildClouds(model: SkyModel, rng: Rng, dims: Dims): Cloud[] {
     const cy = H * rng.range(0.08, 0.22)
     const w = W * rng.range(0.3, 0.52)
     const h = rng.range(9, 18)
-    const born = TIMELINE.whiteStart + i * 190 + rng.range(0, 120)
+    const born = TIMELINE.whiteStart + i * 85 + rng.range(0, 55)
     for (const mass of emitCloudSlot('wispy', cx, cy, w, h, rng.range(0.45, 0.62), born, tint, shadowTint)) {
       clouds.push(mass)
     }

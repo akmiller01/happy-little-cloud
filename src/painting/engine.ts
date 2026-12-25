@@ -144,7 +144,7 @@ export function drawPrecipitation(
 ): void {
   const { model } = job
   if (model.precipitation === 'none') return
-  const fade = windowProgress(elapsed, TIMELINE.end - 250, TIMELINE.end + 450)
+  const fade = windowProgress(elapsed, TIMELINE.end - 120, TIMELINE.end + 220)
   if (fade <= 0) return
 
   const intensity = model.precipIntensity ?? 0.5
@@ -783,12 +783,12 @@ export function renderJob(
   }
 
   // Clouds — painted wash with a soft shadow base.
-  const drift = Math.sin(elapsed / 9000) * 3
+  const drift = Math.sin(elapsed / 4000) * 3
   ctx.save()
   ctx.translate(drift, 0)
 
   for (const cloud of job.clouds) {
-    const fade = windowProgress(elapsed, cloud.born, cloud.born + 850)
+    const fade = windowProgress(elapsed, cloud.born, cloud.born + 380)
     if (fade > 0) drawCloudBody(ctx, cloud, fade)
   }
 

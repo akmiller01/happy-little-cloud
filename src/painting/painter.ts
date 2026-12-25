@@ -1,9 +1,9 @@
-import type { Dims } from './clouds'
+import { TIMELINE, type Dims } from './clouds'
 import { renderJob, createJob, type Job } from './engine'
 import type { SkyModel } from '../sky'
 import type { Region } from '../regions'
 
-export const PAINTING_TIME = 7900
+export const PAINTING_TIME = TIMELINE.end
 
 export class Painter {
   private readonly canvas: HTMLCanvasElement
